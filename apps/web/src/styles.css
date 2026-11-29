@@ -727,6 +727,13 @@ body {
 /* after a coin the hand holds two more for a moment: four or five, still side by side */
 .hand[data-count='4'] .fan-slot { flex-basis: 96px; }
 .hand[data-count='5'] .fan-slot { flex-basis: 76px; }
+/* a card come into the hand (a coin's), off the deck, one at a time; translate and scale leave the fan's own transform alone */
+.fan-slot[data-dealt] { animation: hand-deal 380ms cubic-bezier(0.2, 0.8, 0.3, 1.15) both; }
+@keyframes hand-deal {
+  from { opacity: 0; translate: 0 -70%; scale: 0.6; filter: brightness(2); }
+  60% { opacity: 1; filter: brightness(1.4); }
+  to { opacity: 1; translate: 0 0; scale: 1; filter: none; }
+}
 
 .card {
   position: relative;

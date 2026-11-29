@@ -1,8 +1,55 @@
 import type { Action, PlayerView } from '@dcv/engine'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { HOLD } from '../game/presentation.js'
+import { useReducedMotion } from '../motion.js'
+import { playSound } from '../sound/audio.js'
 import { CardView } from './CardView.js'
 
 /** How far each card turns from the middle of the fan, in degrees. */
 const FAN_STEP = 4
+
+/** When cards come into the hand (a coin's two): the first as the coin's moment ends, the next after it. */
+export const DEAL_FIRST = HOLD.coin * 0.6
+export const DEAL_GAP = 320
+
+/**
+ * The cards that came into the hand, held back and let in one at a time
+ * (DEAL_FIRST, then every DEAL_GAP), each heard as it lands; the cards
+ * already there stay as they are. Those on the first showing are simply
+ * there, and so is everything under reduced motion.
+ */
+function useDealt(ids: readonly string[]): { waiting: ReadonlySet<string>; dealt: ReadonlySet<string> } {
+  const still = useReducedMotion()
+  const known = useRef<Set<string> | null>(null)
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set())
+  const [dealt, setDealt] = useState<ReadonlySet<string>>(new Set())
+  const timers = useRef<number[]>([])
+  const key = ids.join(' ')
+  // before the paint: a card come in is never seen before its turn
+  useLayoutEffect(() => {
+    const seen = known.current
+    if (!seen) {
+      known.current = new Set(ids)
+      return
+    }
+    const fresh = ids.filter((id) => !seen.has(id))
+    for (const id of fresh) seen.add(id)
+    if (!fresh.length || still) return
+    setWaiting((current) => new Set([...current, ...fresh]))
+    fresh.forEach((id, i) => {
+      timers.current.push(
+        window.setTimeout(() => {
+          setWaiting((current) => new Set([...current].filter((each) => each !== id)))
+          setDealt((current) => new Set([...current, id]))
+          playSound('card')
+        }, DEAL_FIRST + i * DEAL_GAP),
+      )
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, still])
+  useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), [])
+  return { waiting, dealt }
+}
 
 /**
  * Your cards in a fan above your bar. Sized for two or three — the Fancy
@@ -35,7 +82,8 @@ export function Hand({
   highlightScoreable?: boolean
 }) {
   const scoring = actions.filter((action) => action.type === 'scoreCard')
-  const cards = view.you.hand
+  const { waiting, dealt } = useDealt(view.you.hand.map((card) => card.id))
+  const cards = view.you.hand.filter((card) => !waiting.has(card.id))
   const middle = (cards.length - 1) / 2
 
   return (
@@ -49,6 +97,7 @@ export function Hand({
               key={card.id}
               className="fan-slot"
               data-completes={completing.has(card.id) || undefined}
+              data-dealt={dealt.has(card.id) || undefined}
               style={{ '--fan-angle': `${offset * FAN_STEP}deg`, '--fan-drop': `${Math.abs(offset) * 4}px` } as React.CSSProperties}
             >
               <CardView
