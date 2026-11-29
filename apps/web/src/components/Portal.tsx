@@ -10,12 +10,13 @@ const HOLE = frontArt('portal-hole')
 /**
  * The portal a game between friends is opened through: a stone arch hung with
  * banners, a swirl of blue light turning in it, and under it the green panel
- * that holds the window's PIN and its button.
+ * that holds the window's PIN and its button. `shut`: it has closed (a join
+ * that never got in), its light drained to a cold grey.
  */
-export function Portal({ children }: { children: ReactNode }) {
+export function Portal({ children, shut = false }: { children: ReactNode; shut?: boolean }) {
   const hole = `url(${HOLE.webp})`
   return (
-    <div className="portal">
+    <div className="portal" data-shut={shut || undefined}>
       <div className="portal-opening" style={{ maskImage: hole, WebkitMaskImage: hole }}>
         <PortalSwirl className="portal-swirl" eye={[0.5, 0.42]} />
       </div>

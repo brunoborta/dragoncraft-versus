@@ -2362,6 +2362,9 @@ body {
   background: radial-gradient(circle at 50% 58%, #e8f8ff 0, #6cc8ff 9%, #1a6fe0 30%, #0a2f88 58%, #041140 100%);
 }
 .portal-swirl { display: block; width: 100%; height: 100%; }
+/* shut: the light drains out of it, to a cold grey, slowly */
+.portal[data-shut] .portal-opening { filter: saturate(0.15) brightness(0.45); animation: portal-shut 1.6s ease 400ms backwards; }
+@keyframes portal-shut { from { filter: none; } }
 /* the green panel's inside, under the arch */
 .portal-panel {
   position: absolute;
@@ -2454,6 +2457,7 @@ body {
 /* shut, it neither gleams nor gives under a finger */
 .portal-button:disabled .play-shine { animation: none; opacity: 0; }
 .portal-wait { margin-top: 4px; font-style: italic; }
+.portal-reason { margin: 0; max-width: 64cqw; font-size: max(13px, 4.2cqw); line-height: 1.3; color: #d9cfb4; text-align: center; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); }
 @media (prefers-reduced-motion: reduce) {
   .portal, .portal-button .play-plate, .portal-button .play-claw { animation: none; }
 }

@@ -819,7 +819,7 @@ describe('App online', () => {
     expect(screen.getByText('Could not join')).toBeDefined()
     expect(screen.getByText('No game is open with this PIN')).toBeDefined()
 
-    fireEvent.click(screen.getByText('Back to menu'))
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     expect(atFrontDoor()).toBeDefined()
     expect(window.location.hash).toBe('')
   })
