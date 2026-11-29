@@ -1,12 +1,14 @@
 import type { Difficulty } from '@dcv/ai'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
-import { useArt } from '../art/ArtContext.js'
 import '@fontsource/cinzel/latin-900.css'
 import { loadTableOptions, saveTableOptions, tableOptionsOf } from '../game/settings.js'
 import type { GameOptions, TableOptions } from '../game/settings.js'
 import { COMETS_LEAVE_MS, CardSparks, FireRing } from './FireFx.js'
 import { MenuScene } from './MenuScene.js'
+import { BANNER, FLOOR, MenuLogo, MenuWindow, PlateButton } from './MenuWindow.js'
+import { PIN_LENGTH } from './pin.js'
+import { PinBoxes, Portal } from './Portal.js'
 import { ANIMATIONS_OFF, useReducedMotion } from '../motion.js'
 import { Picture, frontArt } from './Picture.js'
 import type { Art } from './Picture.js'
@@ -31,28 +33,10 @@ export const LEVEL_LABEL: Record<Difficulty, string> = {
   hard: 'Hard',
 }
 
-export const PIN_LENGTH = 6
+export { PIN_LENGTH } from './pin.js'
 
 type Step = 'front' | 'mode' | 'computer' | 'friend' | 'join'
 
-/**
- * The game's name, dropped onto the painting the way a token is dropped onto
- * the board: it falls in large, squashes as it hits, and raises the board's
- * gold dust. Once, as the front door opens.
- */
-function FallingLogo() {
-  const art = useArt()
-  return (
-    <div className="menu-logo" role="img" aria-label="Dragoncraft Versus">
-      <img className="menu-logo-dust" src={art.puff} alt="" draggable={false} />
-      <Picture art={LOGO} className="menu-logo-art" />
-    </div>
-  )
-}
-
-const LOGO = frontArt('logo')
-const PLATE = frontArt('menu-play-plate')
-const CLAWS = Object.fromEntries((['tl', 'tr', 'bl', 'br'] as const).map((corner) => [corner, frontArt(`menu-play-claw-${corner}`)]))
 const TUTORIAL = frontArt('menu-tutorial')
 const SETTINGS = frontArt('menu-settings')
 
@@ -88,33 +72,9 @@ function useLoaded(): boolean {
   return loaded
 }
 
-/**
- * Play, the painted button: a gold plate held by four claws, its name written
- * on it in Cinzel, in the middle of the plate. It drops in after the logo, the
- * claws close on it one by one as it lands, and now and then a glint of light
- * runs across the gold.
- */
+/** Play: the plate, catching fire once pressed, before the painting darkens. */
 function PlayButton({ lit, onClick }: { lit: boolean; onClick: () => void }) {
-  // the glint's mask is the plate in WebP, which every browser here can read
-  const shine = `url(${PLATE.webp})`
-  return (
-    <button type="button" className="menu-play" aria-label="Play" data-lit={lit || undefined} onClick={onClick}>
-      {/* pressed, it catches: fire runs round it before the painting darkens */}
-      {lit ? <FireRing /> : null}
-      <span className="play-art" aria-hidden="true">
-        {Object.entries(CLAWS).map(([corner, art]) => (
-          <span key={corner} className="play-claw" data-claw={corner}>
-            <Picture art={art} />
-          </span>
-        ))}
-        <span className="play-plate">
-          <Picture art={PLATE} />
-          <span className="play-label">Play</span>
-        </span>
-        <span className="play-shine" style={{ maskImage: shine, WebkitMaskImage: shine }} />
-      </span>
-    </button>
-  )
+  return <PlateButton label="Play" lit={lit} over={lit ? <FireRing /> : null} onClick={onClick} />
 }
 
 /** How long Play's fire winds round it before the painting darkens (as the comets leave), and how long the cards take to leave before the next ones come. */
@@ -138,8 +98,6 @@ const ROBOT: Record<Difficulty, { frame: Art; arena: Art; dragon: Art }> = Objec
 ) as Record<Difficulty, { frame: Art; arena: Art; dragon: Art }>
 /** Vs. Player (two dragons arm wrestling), Create and Join, painted whole. */
 const WHOLE = { player: frontArt('choice-card-player'), create: frontArt('choice-card-create'), join: frontArt('choice-card-join') }
-const BANNER = frontArt('choice-banner')
-const FLOOR = frontArt('choice-floor')
 
 /**
  * One card. `art` names it (its placeholder colour, until it has a painting);
@@ -156,26 +114,6 @@ interface Choice {
   whole?: Art
   disabled?: boolean
   pick: () => void
-}
-
-/**
- * The title, written along the banner's band: the band arches, highest in the
- * middle, so the words do too. The curve is the band's middle line, measured
- * on the 1080 x 274 picture, lowered by half a capital so the letters sit
- * across it.
- */
-function BannerTitle({ title }: { title: string }) {
-  const arc = useId()
-  return (
-    <svg className="choice-banner-text" viewBox="0 0 1080 274">
-      <path id={arc} d="M140 132 Q540 68 940 132" fill="none" />
-      <text>
-        <textPath href={`#${arc}`} startOffset="50%" textAnchor="middle">
-          {title}
-        </textPath>
-      </text>
-    </svg>
-  )
 }
 
 /**
@@ -355,6 +293,7 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
     if (frontButtons.current) frontButtons.current.inert = step !== 'front'
   }, [step])
   const [pin, setPin] = useState('')
+  const [pinFocused, setPinFocused] = useState(false)
   // the table's options, as set under the cog: every game is played with them, none asked before it
   const [options, setOptions] = useState<GameOptions>(loadTableOptions)
 
@@ -388,12 +327,6 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
     setLit(true)
     timer.current = window.setTimeout(() => setStep('mode'), IGNITE_MS)
   }
-
-  const back = (to: Step) => (
-    <button type="button" aria-label="Back" onClick={() => go(to)}>
-      ←
-    </button>
-  )
 
   // `start`: the card in front when the window opens (else the first that can be chosen)
   const choices: Record<CardStep, { title: string; note?: string; back: Step; start?: number; cards: Choice[] }> = {
@@ -460,7 +393,7 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
   // closing, the painting brightens and the logo goes back down as the floor sinks
   return (
     <MenuScene waiting={!loaded} away={step !== 'front' && !closing}>
-      <FallingLogo />
+      <MenuLogo dropped />
       {/* always there: Play's windows draw them away, and Back brings them in again */}
       <nav ref={frontButtons} className="menu-actions" aria-label="Main menu">
         {/* first in line: someone opening the game for the first time should meet the lesson */}
@@ -473,57 +406,47 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
         </button>
       </nav>
       {isCardStep(step) ? (
-        <section className="menu-choice" role="dialog" aria-modal="true" aria-label="Choose your opponent" data-leaving={leaving || undefined} data-closing={closing || undefined}>
-          {/* the stone floor the cards are dealt onto, its barrels and crates at the ends */}
-          <Picture art={FLOOR} className="choice-floor" />
-          <button type="button" className="choice-back" aria-label="Back" onClick={() => go(choices[step].back)}>
-            ←
-          </button>
-          {/* keyed by the window, so each one's banner and cards are dealt afresh */}
-          <div key={step} className="choice-stage">
-            <h2 className="choice-banner">
-              <Picture art={BANNER} className="choice-banner-art" />
-              <BannerTitle title={choices[step].title} />
-            </h2>
-            {choices[step].note ? <p className="choice-note">{choices[step].note}</p> : null}
-            <Carousel cards={choices[step].cards} start={choices[step].start} leaving={leaving} />
-          </div>
-          {/* the sparks the cards throw as they are dealt: a fresh hand, fresh sparks */}
-          {still ? null : <CardSparks key={`sparks-${step}`} deal={step} />}
-        </section>
+        <MenuWindow
+          label="Choose your opponent"
+          title={choices[step].title}
+          note={choices[step].note}
+          stage={step}
+          onBack={() => go(choices[step].back)}
+          leaving={leaving}
+          closing={closing}
+          // the sparks the cards throw as they are dealt: a fresh hand, fresh sparks
+          after={still ? null : <CardSparks key={`sparks-${step}`} deal={step} />}
+        >
+          <Carousel cards={choices[step].cards} start={choices[step].start} leaving={leaving} />
+        </MenuWindow>
       ) : null}
       {step === 'join' ? (
-        <div className="modal-backdrop menu-scene-backdrop">
-          <section className="modal" role="dialog" aria-modal="true" aria-label="Choose your opponent">
-            {step === 'join' ? (
-              <form className="pin-form" onSubmit={submitPin}>
-                <div className="modal-head">
-                  <h2>Join a game</h2>
-                  {back('friend')}
-                </div>
-                <label className="modal-note" htmlFor="pin">
-                  Game PIN
-                </label>
+        <MenuWindow label="Join a game" title="Join game" stage="join" onBack={() => go('friend')} leaving={leaving}>
+          <Portal>
+            <form className="portal-form" onSubmit={submitPin}>
+              <p className="portal-title">Enter your friend’s game PIN</p>
+              {/* one field under the six boxes: typing, pasting and the phone's number pad all just work */}
+              <label className="pin-boxes" data-focused={pinFocused || undefined}>
+                <PinBoxes pin={pin} next={pinFocused ? Math.min(pin.length, PIN_LENGTH - 1) : undefined} />
                 <input
                   id="pin"
-                  className="pin-input"
+                  className="pin-boxes-input"
+                  aria-label="Game PIN"
                   inputMode="numeric"
-                  autoComplete="off"
+                  autoComplete="one-time-code"
                   autoFocus
-                  placeholder="000000"
                   maxLength={PIN_LENGTH}
-                  size={PIN_LENGTH}
                   value={pin}
+                  onFocus={() => setPinFocused(true)}
+                  onBlur={() => setPinFocused(false)}
                   // digits only, whatever the keyboard or a paste brings
                   onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))}
                 />
-                <button type="submit" className="primary" disabled={pin.length !== PIN_LENGTH}>
-                  Join
-                </button>
-              </form>
-            ) : null}
-          </section>
-        </div>
+              </label>
+              <PlateButton type="submit" label="Join" className="portal-button" disabled={pin.length !== PIN_LENGTH} />
+            </form>
+          </Portal>
+        </MenuWindow>
       ) : null}
       {/* the cards' pictures, fetched once the front door is in, to be there when Play is pressed */}
       {loaded && step === 'front' ? (

@@ -1988,7 +1988,7 @@ body {
   0% { background-position: 100% 0; }
   22%, 100% { background-position: 0% 0; }
 }
-.menu-play:active .play-art { transform: scale(0.96); }
+.menu-play:not(:disabled):active .play-art { transform: scale(0.96); }
 
 /* Tutorial and the settings: the painted octagons */
 .menu-round { flex: none; width: 76px; aspect-ratio: 1; }
@@ -2320,3 +2320,140 @@ body {
 
 /* the cards' sparks, over the whole window, falling past its foot */
 .choice-sparks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ---------- the portal (components/Portal): Join's window and the lobby's, where the cards would be ---------- */
+/* the logo already up there, small: no drop, no dust */
+.menu-logo[data-settled] .menu-logo-art { animation: none; }
+/* the banner over the portal's spikes, as the cards' horns go under it */
+.choice-banner { z-index: 1; }
+/*
+ * The frame (1054 x 1492) as wide as the window allows and the screen's height
+ * leaves under the banner; places are fractions of it. It rises in as a card
+ * is dealt.
+ */
+.portal {
+  /* the painting is 1054 x 1492; it is drawn a little taller (stretched), for the panel to hold its PIN and button */
+  --portal-w: max(260px, min(100%, 400px, calc((100dvh - 250px) * 1054 / 1800)));
+  position: relative;
+  width: var(--portal-w);
+  aspect-ratio: 1054 / 1800;
+  /* its spikes go up under the banner */
+  margin-top: calc(var(--portal-w) * -0.05);
+  container-type: inline-size;
+  animation: portal-rise 560ms cubic-bezier(0.25, 0.9, 0.3, 1) 300ms both;
+}
+@keyframes portal-rise {
+  from { opacity: 0; transform: translateY(30px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.menu-choice[data-leaving] .portal { animation: card-leave 280ms ease-in both; }
+.portal-frame, .portal-frame img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.portal-frame img { filter: drop-shadow(0 10px 22px rgb(0 0 0 / 0.6)); }
+/* the opening (scripts/art.mjs prints its box): the swirl, cut to it by its mask, behind the frame */
+.portal-opening {
+  position: absolute;
+  left: 26.76%;
+  top: 13.2%;
+  width: 46.3%;
+  height: 33.04%;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  /* without WebGL, this is what is seen */
+  background: radial-gradient(circle at 50% 58%, #e8f8ff 0, #6cc8ff 9%, #1a6fe0 30%, #0a2f88 58%, #041140 100%);
+}
+.portal-swirl { display: block; width: 100%; height: 100%; }
+/* the green panel's inside, under the arch */
+.portal-panel {
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  top: 52%;
+  bottom: 9.5%;
+  display: grid;
+  place-items: center;
+}
+/* the words, and the boxes, together at the panel's top; the button in the middle of what is left */
+.portal-form { display: grid; grid-template-rows: auto auto 1fr; justify-items: center; gap: 2.4cqw; width: 100%; height: 100%; margin: 0; padding: 1cqw 0 10cqw; box-sizing: border-box; }
+.portal-form > .portal-button { align-self: center; }
+.portal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: max(14px, 5cqw);
+  font-weight: 700;
+  color: #f4ead0;
+  text-align: center;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+/* six boxes, in two threes; the field over them all takes the typing */
+.pin-boxes { position: relative; display: flex; justify-content: center; gap: 1.6cqw; margin: 0; }
+.pin-gap { width: 2.4cqw; }
+/*
+ * Each box an octagon, its corners cut like the front door's round buttons:
+ * a gold rim, and the dark green set into it. Drawn, not painted: no picture.
+ */
+.pin-box {
+  --cut: 2.6cqw;
+  --rim: 0.6cqw;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 11cqw;
+  aspect-ratio: 0.82;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  background: linear-gradient(180deg, #f6dc8c, #b27c2e 45%, #8a5a1c 60%, #e2b65a);
+  font-family: 'Cinzel', serif;
+  font-weight: 900;
+  font-size: 7.5cqw;
+  line-height: 1;
+  color: var(--brass-200);
+  text-shadow: 0 0 1.5cqw rgb(255 210 120 / 0.45);
+  font-variant-numeric: tabular-nums;
+  /* Cinzel's figures sit 0.14em above the middle of their line: brought down to the box's */
+  padding-top: 0.28em;
+  box-sizing: border-box;
+}
+.pin-box::before {
+  content: '';
+  position: absolute;
+  inset: var(--rim);
+  z-index: -1;
+  --inner: calc(var(--cut) - var(--rim) * 0.41);
+  clip-path: polygon(var(--inner) 0, calc(100% - var(--inner)) 0, 100% var(--inner), 100% calc(100% - var(--inner)), calc(100% - var(--inner)) 100%, var(--inner) 100%, 0 calc(100% - var(--inner)), 0 var(--inner));
+  background: linear-gradient(180deg, #06160f, #12301f);
+  box-shadow: inset 0 0.8cqw 1.6cqw rgb(0 0 0 / 0.65);
+}
+.pin-boxes { filter: drop-shadow(0 0.5cqw 0.6cqw rgb(0 0 0 / 0.5)); }
+/* an empty box shows a dash, as on a slip to be filled in (none of the figures' lowering) */
+.pin-box:empty { padding-top: 0; }
+.pin-box:empty::after { content: ''; width: 34%; height: 0.6cqw; border-radius: 1cqw; background: rgb(201 212 204 / 0.45); }
+/* where the next figure goes, the rim brightens and the green glows from within */
+.pin-box[data-next] { background: linear-gradient(180deg, #fff1bd, #e2b65a 50%, #fff1bd); }
+.pin-box[data-next]::before { box-shadow: inset 0 0 2.2cqw rgb(255 215 120 / 0.45); }
+.pin-boxes-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px; /* under 16px an iPhone zooms in on focus */
+  caret-color: transparent;
+  cursor: text;
+}
+/* the plate, a little smaller than Play's, dropping in once the portal is up */
+.portal-button { position: relative; isolation: isolate; flex: none; width: 50cqw; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.portal-button .play-plate { animation-delay: 650ms; }
+.portal-button .play-claw[data-claw='tl'] { animation-delay: 950ms; }
+.portal-button .play-claw[data-claw='tr'] { animation-delay: 1010ms; }
+.portal-button .play-claw[data-claw='bl'] { animation-delay: 1070ms; }
+.portal-button .play-claw[data-claw='br'] { animation-delay: 1130ms; }
+.portal-button[data-long] .play-label { font-size: 12.5cqw; }
+.portal-button:disabled { cursor: default; }
+.portal-button .play-art { transition: filter 450ms ease; }
+.portal-button .play-plate { transition: filter 700ms ease; }
+.portal-button:disabled .play-art { filter: saturate(0.55) brightness(0.75); }
+/* shut, it neither gleams nor gives under a finger */
+.portal-button:disabled .play-shine { animation: none; opacity: 0; }
+.portal-wait { margin-top: 4px; font-style: italic; }
+@media (prefers-reduced-motion: reduce) {
+  .portal, .portal-button .play-plate, .portal-button .play-claw { animation: none; }
+}

@@ -609,6 +609,59 @@ const ASSETS = {
     }
   },
 
+  async portal() {
+    // Join's portal (designs/art/portal-frame.png, 1054 x 1492, on transparency): the arch, its
+    // banners, and under it the green panel the PIN is typed on. Shown about 400px across: 1200 is 3x
+    const frame = src('portal-frame')
+    await twice(sharp(frame).resize({ width: 1200 }), 'portal-frame')
+
+    // the arch's opening, as a mask for the swirl drawn behind it (components/PortalSwirl): the clear
+    // pixels reached from its middle, grown by a few so the swirl runs on under the stones' edge
+    const image = await raw(frame)
+    const { width, height, data } = image
+    const hole = new Uint8Array(width * height)
+    const stack = [[527, 400]]
+    while (stack.length) {
+      const [x, y] = stack.pop()
+      if (x < 0 || y < 0 || x >= width || y >= height) continue
+      const i = y * width + x
+      if (hole[i] || data[i * 4 + 3] >= 128) continue
+      hole[i] = 1
+      stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
+    }
+    const GROW = 8
+    const grown = new Uint8Array(width * height)
+    let [left, right, top, bottom] = [width, 0, height, 0]
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!hole[y * width + x]) continue
+        for (let dy = -GROW; dy <= GROW; dy++) {
+          for (let dx = -GROW; dx <= GROW; dx++) {
+            const [gx, gy] = [x + dx, y + dy]
+            if (dx * dx + dy * dy > GROW * GROW || gx < 0 || gy < 0 || gx >= width || gy >= height) continue
+            grown[gy * width + gx] = 1
+            left = Math.min(left, gx)
+            right = Math.max(right, gx)
+            top = Math.min(top, gy)
+            bottom = Math.max(bottom, gy)
+          }
+        }
+      }
+    }
+    const mask = Buffer.alloc(width * height * 4)
+    for (let i = 0; i < width * height; i++) {
+      mask.fill(255, i * 4, i * 4 + 3)
+      mask[i * 4 + 3] = grown[i] ? 255 : 0
+    }
+    const box = { left, top, width: right - left + 1, height: bottom - top + 1 }
+    const pct = (v, of) => `${((100 * v) / of).toFixed(2)}%`
+    console.log(
+      `  the opening: left ${pct(box.left, width)}, top ${pct(box.top, height)}, width ${pct(box.width, width)}, height ${pct(box.height, height)}`,
+    )
+    const cut = await fromRaw({ data: mask, width, height }).extract(box).png().toBuffer()
+    await twice(sharp(cut).resize({ width: 240 }), 'portal-hole')
+  },
+
   async textures() {
     for (const kind of ['stone', 'parchment']) {
       const small = await raw(await sharp(src(`tex-${kind}`)).resize(512, 512).png().toBuffer())
