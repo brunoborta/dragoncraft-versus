@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useArt } from '../art/ArtContext.js'
 import { Picture, frontArt } from './Picture.js'
@@ -13,7 +13,9 @@ const CLAWS = Object.fromEntries((['tl', 'tr', 'bl', 'br'] as const).map((corner
  * The painted button Play is: a gold plate held by four claws, its name
  * written on it in Cinzel, in the middle of the plate. It drops in, the claws
  * close on it one by one as it lands, and now and then a glint of light runs
- * across the gold. `over`: drawn over it (Play's fire, once pressed).
+ * across the gold. `over`: drawn over it (Play's fire, once pressed). Shut
+ * (disabled) its gold is dulled; when it opens, the colour comes back to it,
+ * it lifts a little, and the light runs across it at once.
  */
 export function PlateButton({
   label,
@@ -24,8 +26,9 @@ export function PlateButton({
 }: { label: string; lit?: boolean; over?: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   // the glint's mask is the plate in WebP, which every browser here can read
   const shine = `url(${PLATE.webp})`
+  const woke = useWoke(Boolean(button.disabled))
   return (
-    <button type="button" className={`menu-play ${className}`.trim()} aria-label={label} data-lit={lit || undefined} {...button}>
+    <button type="button" className={`menu-play ${className}`.trim()} aria-label={label} data-lit={lit || undefined} data-woke={woke || undefined} {...button}>
       {over}
       <span className="play-art" aria-hidden="true">
         {Object.entries(CLAWS).map(([corner, art]) => (
@@ -41,6 +44,21 @@ export function PlateButton({
       </span>
     </button>
   )
+}
+
+/** True for a moment after `shut` goes from true to false: the button just opened. */
+function useWoke(shut: boolean): boolean {
+  const was = useRef(shut)
+  const [woke, setWoke] = useState(false)
+  useEffect(() => {
+    const opened = was.current && !shut
+    was.current = shut
+    if (!opened) return
+    setWoke(true)
+    const done = window.setTimeout(() => setWoke(false), 1200)
+    return () => window.clearTimeout(done)
+  }, [shut])
+  return woke && !shut
 }
 
 /**

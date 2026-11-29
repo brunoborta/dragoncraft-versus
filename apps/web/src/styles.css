@@ -2454,6 +2454,11 @@ body {
 .portal-button .play-art { transition: filter 450ms ease; }
 .portal-button .play-plate { transition: filter 700ms ease; }
 .portal-button:disabled .play-art { filter: saturate(0.55) brightness(0.75); }
+/* opened: it lifts and brightens a moment, and the light runs across it at once */
+.portal-button[data-woke] .play-art { animation: plate-wake 650ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+.portal-button[data-woke] .play-plate { filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.5)) drop-shadow(0 0 14px rgb(255 200 90 / 0.7)); transition-duration: 250ms; }
+.portal-button[data-woke] .play-shine { animation: play-shine 2.5s ease-out; }
+@keyframes plate-wake { 0% { transform: scale(1); } 35% { transform: scale(1.08); } 100% { transform: scale(1); } }
 /* shut, it neither gleams nor gives under a finger */
 .portal-button:disabled .play-shine { animation: none; opacity: 0; }
 .portal-wait { margin-top: 4px; font-style: italic; }
