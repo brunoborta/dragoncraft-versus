@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import { BOARD_LOOP } from '../geometry.js'
 import type { TableClock } from '../game/table.js'
 import { useReducedMotion } from '../motion.js'
-import { playSound } from '../sound/audio.js'
+import { playSound, useLoopSound } from '../sound/audio.js'
 import { drawSparks } from './FireFx.js'
 import type { Ember } from './FireFx.js'
 
@@ -40,6 +40,33 @@ export function fuseBurnt(remaining: number, total: number = FUSE_MS): number {
   return Math.min(1, Math.max(0, 1 - remaining / Math.min(FUSE_MS, total)))
 }
 
+/** The heartbeat's start: this long before the fuse burns out. */
+export const HEARTBEAT_MS = 10 * 1000
+
+/**
+ * What the fuse sounds like: its hiss all the while it burns, and, for its
+ * last HEARTBEAT_MS, a heartbeat with it, until it bursts (the burst is the
+ * frame's to sound, as it is drawn). Read from the clock a few times a
+ * second, whatever is drawn or not.
+ */
+function useFuseSounds(clock: RefObject<TableClock>): void {
+  const [phase, setPhase] = useState<'out' | 'burning' | 'last'>('out')
+  useEffect(() => {
+    const read = () => {
+      const current = clock.current
+      if (!current) return
+      const remaining = current.deadline - performance.now()
+      const burnt = fuseBurnt(remaining, current.totalMs)
+      setPhase(burnt <= 0 || burnt >= 1 ? 'out' : remaining <= HEARTBEAT_MS ? 'last' : 'burning')
+    }
+    read()
+    const timer = window.setInterval(read, 200)
+    return () => window.clearInterval(timer)
+  }, [clock])
+  useLoopSound('fuse-burn', phase !== 'out')
+  useLoopSound('fuse', phase === 'last')
+}
+
 /** How board units land in the area: px per unit, and where the board's origin is. */
 type Mapping = { unit: number; x: number; y: number; width: number; height: number }
 
@@ -66,6 +93,7 @@ export function TurnFuse({ clock, area }: { clock: TableClock; area: RefObject<H
   // the frame reads the latest clock without starting over
   const latest = useRef(clock)
   latest.current = clock
+  useFuseSounds(latest)
 
   useLayoutEffect(() => {
     const box = area.current

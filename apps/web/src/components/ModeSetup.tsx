@@ -13,6 +13,8 @@ import { ANIMATIONS_OFF, useReducedMotion } from '../motion.js'
 import { Picture, frontArt } from './Picture.js'
 import type { Art } from './Picture.js'
 import { SettingsDialog } from './SettingsDialog.js'
+import { playSound } from '../sound/audio.js'
+import { STEPS } from '../sound/samples.js'
 
 export type Start =
   /** `opponent`: who sits at the top, when it is someone — Professor Maple, for the warm-up after the tutorial. */
@@ -86,6 +88,15 @@ const CLOSE_MS = 450
 /** The windows that are cards dealt over the darkened painting; the rest are forms in a window. */
 type CardStep = 'mode' | 'computer' | 'friend'
 const isCardStep = (step: Step): step is CardStep => step === 'mode' || step === 'computer' || step === 'friend'
+
+/** How deep each window of cards is: the first is 0, each one opened from it one more. */
+const DEPTH: Record<CardStep, number> = { mode: 0, computer: 1, friend: 1 }
+
+/** The window whose card starts the game (a difficulty): picked, it is silent, the game taking over at once. */
+const LAST: CardStep = 'computer'
+
+// the menu's cards, a step higher for each window deeper: as chosen in the playground, else a semitone
+const MENU_STEP = STEPS['menu-cards'] || 1
 
 /** The cards' pictures (scripts/art.mjs, `choice`). */
 const CARD = {
@@ -183,7 +194,7 @@ const SWIPE_PX = 40
  * or the arrow keys bring another to the front (at either end, that arrow is out); a tap on one behind does too,
  * and a tap on the one in front picks it.
  */
-function Carousel({ cards, start, leaving }: { cards: Choice[]; start?: number; leaving: boolean }) {
+function Carousel({ cards, start, leaving, depth }: { cards: Choice[]; start?: number; leaving: boolean; depth: number | null }) {
   const [at, setAt] = useState(() => start ?? Math.max(0, cards.findIndex((card) => !card.disabled)))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const swipe = useRef<{ x: number; turned: boolean } | null>(null)
@@ -222,7 +233,10 @@ function Carousel({ cards, start, leaving }: { cards: Choice[]; start?: number; 
           swipe.current = null
         }}
       >
-        <button type="button" className="choice-arrow" data-side="left" aria-label="Previous" disabled={at === 0 || leaving} onClick={() => turn(at - 1)}>
+        <button type="button" className="choice-arrow" data-side="left" aria-label="Previous" disabled={at === 0 || leaving} onClick={() => {
+            playSound('click')
+            turn(at - 1)
+          }}>
           <Picture art={ARROW.left} />
         </button>
         <div className="choice-track">
@@ -241,7 +255,16 @@ function Carousel({ cards, start, leaving }: { cards: Choice[]; start?: number; 
                   index={index}
                   leaving={leaving}
                   active={offset === 0}
-                  onClick={offset === 0 ? card.pick : () => turn(index)}
+                  onClick={() => {
+                    // the card picked: its hammer blows, higher the deeper its window; one beside it only turns to it
+                    if (offset === 0) {
+                      if (depth !== null) playSound('menu-cards', 0, depth * MENU_STEP)
+                      card.pick()
+                    } else {
+                      playSound('click')
+                      turn(index)
+                    }
+                  }}
                   button={(element) => {
                     buttons.current[index] = element
                   }}
@@ -256,7 +279,10 @@ function Carousel({ cards, start, leaving }: { cards: Choice[]; start?: number; 
           data-side="right"
           aria-label="Next"
           disabled={at === cards.length - 1 || leaving}
-          onClick={() => turn(at + 1)}
+          onClick={() => {
+            playSound('click')
+            turn(at + 1)
+          }}
         >
           <Picture art={ARROW.right} />
         </button>
@@ -294,6 +320,10 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
   }, [step])
   const [pin, setPin] = useState('')
   const [pinFocused, setPinFocused] = useState(false)
+  // a window of cards dealt: the sound of a token set down
+  useEffect(() => {
+    if (isCardStep(step)) playSound('place')
+  }, [step])
   // the table's options, as set under the cog: every game is played with them, none asked before it
   const [options, setOptions] = useState<GameOptions>(loadTableOptions)
 
@@ -320,6 +350,7 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
   /** Play catches fire, and only then does the painting darken for the cards. */
   function play(): void {
     if (lit) return
+    playSound('play')
     if (still) {
       setStep('mode')
       return
@@ -387,7 +418,9 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
 
   function submitPin(event: FormEvent): void {
     event.preventDefault()
-    if (pin.length === PIN_LENGTH) onStart({ kind: 'join', pin })
+    if (pin.length !== PIN_LENGTH) return
+    playSound('click')
+    onStart({ kind: 'join', pin })
   }
 
   // closing, the painting brightens and the logo goes back down as the floor sinks
@@ -397,11 +430,17 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
       {/* always there: Play's windows draw them away, and Back brings them in again */}
       <nav ref={frontButtons} className="menu-actions" aria-label="Main menu">
         {/* first in line: someone opening the game for the first time should meet the lesson */}
-        <button type="button" className="menu-round" aria-label="Tutorial" onClick={() => onStart({ kind: 'tutorial' })}>
+        <button type="button" className="menu-round" aria-label="Tutorial" onClick={() => {
+          playSound('click')
+          onStart({ kind: 'tutorial' })
+        }}>
           <Picture art={TUTORIAL} />
         </button>
         <PlayButton lit={lit} onClick={play} />
-        <button type="button" className="menu-round" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
+        <button type="button" className="menu-round" aria-label="Settings" onClick={() => {
+          playSound('click')
+          setSettingsOpen(true)
+        }}>
           <Picture art={SETTINGS} />
         </button>
       </nav>
@@ -411,17 +450,23 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
           title={choices[step].title}
           note={choices[step].note}
           stage={step}
-          onBack={() => go(choices[step].back)}
+          onBack={() => {
+            playSound('click')
+            go(choices[step].back)
+          }}
           leaving={leaving}
           closing={closing}
           // the sparks the cards throw as they are dealt: a fresh hand, fresh sparks
           after={still ? null : <CardSparks key={`sparks-${step}`} deal={step} />}
         >
-          <Carousel cards={choices[step].cards} start={choices[step].start} leaving={leaving} />
+          <Carousel cards={choices[step].cards} start={choices[step].start} leaving={leaving} depth={step === LAST ? null : DEPTH[step]} />
         </MenuWindow>
       ) : null}
       {step === 'join' ? (
-        <MenuWindow label="Join a game" title="Join game" stage="join" onBack={() => go('friend')} leaving={leaving}>
+        <MenuWindow label="Join a game" title="Join game" stage="join" onBack={() => {
+          playSound('click')
+          go('friend')
+        }} leaving={leaving}>
           <Portal>
             <form className="portal-form" onSubmit={submitPin}>
               <p className="portal-title">Enter your friend’s game PIN</p>

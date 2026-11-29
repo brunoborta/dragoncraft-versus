@@ -43,7 +43,7 @@ import { EndBanner, useEndBanner } from './EndBanner.js'
 import type { Coaching } from '../game/tutorial/script.js'
 import { endCause, endMarks } from '../game/endSignal.js'
 import { TopBar } from './TopBar.js'
-import { playSound } from '../sound/audio.js'
+import { playSound, useLoopSound } from '../sound/audio.js'
 import { useTableSounds } from '../sound/cues.js'
 import { useMusic } from '../sound/music.js'
 
@@ -278,6 +278,8 @@ export function GameScreen({
   }
   // and once it is no longer wanted it dies down rather than vanishing
   const smouldering = useSmoulder(smoulder)
+  // and the fire is heard burning as long as its ability waits on you
+  useLoopSound('fire-burn', smoulder !== null)
 
   // the board trembles when a token lands (M4): a one-off, driven from the event
   const boardArea = useRef<HTMLDivElement>(null)
@@ -415,6 +417,8 @@ export function GameScreen({
 
     setSelected(outcome.select)
     if (outcome.select) onUi?.({ kind: 'select', hex: key(outcome.select) })
+    // a space chosen (or a token picked up), not yet played: the play itself is heard as it lands
+    if (outcome.select && !(selected && hexEq(selected, outcome.select))) playSound('select')
     /*
      * Whatever the board is being used for, a tap on a stack also shows what
      * is buried in it: choosing a space to place on, picking a token up to

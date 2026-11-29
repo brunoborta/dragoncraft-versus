@@ -22,6 +22,16 @@ export type SoundName =
   | 'burst'
   | 'win'
   | 'lose'
+  // recorded only: before its takes are in, nothing is heard
+  | 'select'
+  | 'card'
+  | 'fire'
+  | 'click'
+  | 'play'
+  | 'menu-cards'
+
+/** Played over and over while something lasts, recorded only (src/sound/audio.ts's loopSound). */
+export type LoopName = 'fire-burn' | 'fuse-burn' | 'fuse'
 
 /** Plays at `at` (the context's clock, in seconds) into `out`. */
 type Voice = (ctx: AudioContext, out: AudioNode, at: number) => void
@@ -90,7 +100,7 @@ const fire = (freq: number, type: OscillatorType, rustle: number): Voice => (ctx
   tone(ctx, out, at, { freq, to: freq * 2, type, gain: 0.12, length: 0.35, attack: 0.04 })
 }
 
-export const VOICES: Record<SoundName, Voice> = {
+export const VOICES: Partial<Record<SoundName, Voice>> = {
   // out of the bag: a cloth rustle rising
   draw: (ctx, out, at) => noise(ctx, out, at, { length: 0.22, gain: 0.2, freq: 900, to: 2600, q: 0.8 }),
   // a wooden token set down
