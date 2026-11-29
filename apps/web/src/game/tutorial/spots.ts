@@ -41,7 +41,8 @@ export const SPOT = {
   log: '[data-coach="log"]',
   help: '[data-coach="help"]',
   settings: '[data-coach="settings"]',
-  options: '.modal .options-form',
+  // the table's options, not the sound above them
+  options: '.modal .options-form:not(.sound-form)',
   forfeit: '.modal .forfeit',
   settingsClose: '[data-coach="settings-close"]',
   undo: '.undo-button',

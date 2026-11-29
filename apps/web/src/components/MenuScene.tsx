@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import table from '../art/menu-motion.json'
 import { useReducedMotion } from '../motion.js'
 import { Picture, frontArt } from './Picture.js'
+import { useMusic } from '../sound/music.js'
 
 const SCENE = frontArt('bg-menu')
 
@@ -109,6 +110,8 @@ function MovingPiece({ piece }: { piece: Piece }) {
  */
 export function MenuScene({ children, waiting = false, away = false }: { children?: ReactNode; waiting?: boolean; away?: boolean }) {
   const still = useReducedMotion()
+  // the menu's music plays while the menu is on screen
+  useMusic('menu')
   return (
     // `waiting`: what is laid over it holds its entrance until its pictures are in; `away`: Play's windows are open, and it darkens behind them
     <div className="menu-scene" data-waiting={waiting || undefined} data-away={away || undefined}>

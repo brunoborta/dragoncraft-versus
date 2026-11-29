@@ -85,9 +85,11 @@ describe('the options during a game', () => {
 
   it('are read-only online, where the host chose for both players', () => {
     render(<SettingsDialog options={DEFAULT_TABLE_OPTIONS} onClose={() => {}} />)
-    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
+    const boxes = (screen.getAllByRole('checkbox') as HTMLInputElement[]).filter((box) => !box.closest('.sound-form'))
     expect(boxes).toHaveLength(3)
     for (const box of boxes) expect(box.disabled).toBe(true)
+    // the sound is still the player's to change
+    expect((screen.getByRole('checkbox', { name: /Sound effects/ }) as HTMLInputElement).disabled).toBe(false)
     expect(screen.getByText(/Chosen by whoever opened this game/)).toBeDefined()
   })
 })

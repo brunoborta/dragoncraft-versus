@@ -782,7 +782,8 @@ describe('App online', () => {
     expect(screen.getAllByText(/reputation/)).toHaveLength(1)
     expect(within(screen.getByRole('region', { name: 'You' })).getByText(/reputation/)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
+    // the table's: the sound above them is the player's own
+    const boxes = (screen.getAllByRole('checkbox') as HTMLInputElement[]).filter((box) => !box.closest('.sound-form'))
     expect(boxes.map((box) => box.checked)).toEqual([false, false, true])
     expect(boxes.every((box) => box.disabled)).toBe(true)
   })

@@ -2,6 +2,38 @@ import type { GameOptions, TableOptions } from '../game/settings.js'
 import { HoldButton } from './HoldButton.js'
 import { OptionsForm } from './OptionsForm.js'
 import { CrossIcon } from './icons.js'
+import { setSoundPrefs, useSoundPrefs } from '../sound/prefs.js'
+
+/** The sound, this device's own: always the player's to change, online too. */
+function SoundForm() {
+  const prefs = useSoundPrefs()
+  return (
+    <div className="options-form sound-form">
+      <label className="setting">
+        <input
+          type="checkbox"
+          checked={prefs.effects}
+          onChange={(event) => setSoundPrefs({ ...prefs, effects: event.target.checked })}
+        />
+        <span className="setting-text">
+          <span className="setting-name">Sound effects</span>
+          <span className="setting-note">The table’s sounds: draws, placements, fire-ups, scores, the fuse.</span>
+        </span>
+      </label>
+      <label className="setting">
+        <input
+          type="checkbox"
+          checked={prefs.music}
+          onChange={(event) => setSoundPrefs({ ...prefs, music: event.target.checked })}
+        />
+        <span className="setting-text">
+          <span className="setting-name">Music</span>
+          <span className="setting-note">The music of the menu, and of the table.</span>
+        </span>
+      </label>
+    </div>
+  )
+}
 
 /**
  * The table's options during a game. Against the machine they can still be
@@ -30,6 +62,7 @@ export function SettingsDialog({
             <CrossIcon />
           </button>
         </div>
+        <SoundForm />
         {onChange ? null : <p className="modal-note">Chosen by whoever opened this game, for both players.</p>}
         <OptionsForm options={options as GameOptions} onChange={onChange} />
         {onForfeit ? (

@@ -1,4 +1,4 @@
-import { bankedReputation, hexEq, key, parseKey, wouldComplete } from '@dcv/engine'
+import { bankedReputation, hexEq, key, parseKey, winnerOfView, wouldComplete } from '@dcv/engine'
 import type { Action, DragonType, Hex, PlayerView } from '@dcv/engine'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -43,6 +43,9 @@ import { EndBanner, useEndBanner } from './EndBanner.js'
 import type { Coaching } from '../game/tutorial/script.js'
 import { endCause, endMarks } from '../game/endSignal.js'
 import { TopBar } from './TopBar.js'
+import { playSound } from '../sound/audio.js'
+import { useTableSounds } from '../sound/cues.js'
+import { useMusic } from '../sound/music.js'
 
 /** What a tap can land on and mean something: the rest of the screen is "beside the board". */
 const ANSWERS_A_TAP = '.hex-cell, button, [role="button"], .fire-choice, .stack-peek, .modal'
@@ -281,6 +284,21 @@ export function GameScreen({
   const screenRef = useRef<HTMLElement>(null)
   const reduced = useReducedMotion()
   const event = presentation.event
+  // what the table plays, heard as it plays
+  useTableSounds(event, view.seat)
+  useMusic('game')
+  // the result, once a game, as it comes up; a lesson has none
+  const resultHeard = useRef(false)
+  useEffect(() => {
+    if (!ended) {
+      resultHeard.current = false
+      return
+    }
+    if (coaching || resultHeard.current) return
+    resultHeard.current = true
+    const winner = winnerOfView(view)
+    playSound(winner === 'draw' || winner === view.seat ? 'win' : 'lose')
+  }, [ended])
   // a fire-up's flames, kept until they have burnt out
   const blaze = useBlaze(event)
   useEffect(() => {

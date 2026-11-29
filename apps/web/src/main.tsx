@@ -9,10 +9,14 @@ import { App } from './App.js'
 import { ArtScope } from './art/ArtContext.js'
 import { SvgDefs } from './components/SvgDefs.js'
 import { MotionRoot } from './motion.js'
+import { listenForUnlock } from './sound/audio.js'
 import './styles.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('missing #root element')
+
+// the browser lets the game sound only once it has been touched
+listenForUnlock()
 
 createRoot(root).render(
   <StrictMode>

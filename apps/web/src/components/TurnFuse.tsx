@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import { BOARD_LOOP } from '../geometry.js'
 import type { TableClock } from '../game/table.js'
 import { useReducedMotion } from '../motion.js'
+import { playSound } from '../sound/audio.js'
 import { drawSparks } from './FireFx.js'
 import type { Ember } from './FireFx.js'
 
@@ -106,6 +107,7 @@ export function TurnFuse({ clock, area }: { clock: TableClock; area: RefObject<H
     const scale = mapping.unit * ratio
     let embers: Ember[] = []
     let burst = false
+    let boomed = false
     // when it burst, for its flash
     let burstAt = -Infinity
     let last = performance.now()
@@ -121,6 +123,12 @@ export function TurnFuse({ clock, area }: { clock: TableClock; area: RefObject<H
         cord?.setAttribute('stroke-dashoffset', `${(-burnt).toFixed(4)}`)
       }
       ash.current?.setAttribute('stroke-dasharray', `${burnt.toFixed(4)} 2`)
+      // the burst is heard even where it is not drawn (motion reduced)
+      if (burnt >= 1 && !boomed) {
+        boomed = true
+        playSound('burst')
+      }
+      if (burnt < 1) boomed = false
       if (ctx && canvas) {
         ctx.clearRect(0, 0, canvas.width, canvas.height)
         if (lit && burnt < 1 && !still) {

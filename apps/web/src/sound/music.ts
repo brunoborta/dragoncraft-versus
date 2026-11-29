@@ -1,0 +1,103 @@
+import { useEffect } from 'react'
+import gameTrack from '../assets/music/game.mp3'
+import menuTrack from '../assets/music/menu.mp3'
+import { onAudioReady } from './audio.js'
+import { soundPrefs, subscribeSoundPrefs } from './prefs.js'
+
+/*
+ * The game's music, both from Pixabay (Pixabay Content License), cut in
+ * scripts/sound.mjs:
+ *  - the menu's: "Celtic Winds" by Psychronic;
+ *  - the table's, in a game and in the tutorial: "Ancient Celtic Epic
+ *    Soundtrack 03" by vjgalaxy, its end faded so it loops back into its own
+ *    soft opening. Lower than the menu's: under it the table's sounds are heard.
+ *
+ * Each streams from an <audio> element (three minutes decoded whole would be
+ * tens of MB) routed through the game's audio context, so it starts with the
+ * first touch like every sound, and its volume can be faded, which an
+ * <audio>'s own volume cannot do on an iPhone. Only one plays at a time: the
+ * one whose screen is on.
+ */
+export type Track = 'menu' | 'game'
+
+const TRACKS: Record<Track, { url: string; volume: number }> = {
+  menu: { url: menuTrack, volume: 0.45 },
+  game: { url: gameTrack, volume: 0.4 },
+}
+const FADE_IN = 1.5
+const FADE_OUT = 0.8
+
+type Player = { element: HTMLAudioElement; gain: GainNode; stopTimer: ReturnType<typeof setTimeout> | null }
+
+const players = new Map<Track, Player>()
+let wanted: Track | null = null
+let current: AudioContext | null = null
+
+function player(audio: AudioContext, track: Track): Player {
+  const made = players.get(track)
+  if (made) return made
+  const element = new Audio(TRACKS[track].url)
+  element.loop = true
+  element.preload = 'auto'
+  const gain = audio.createGain()
+  gain.gain.value = 0
+  audio.createMediaElementSource(element).connect(gain).connect(audio.destination)
+  const next = { element, gain, stopTimer: null }
+  players.set(track, next)
+  return next
+}
+
+function fade(audio: AudioContext, node: GainNode, to: number, seconds: number): void {
+  const now = audio.currentTime
+  node.gain.cancelScheduledValues(now)
+  node.gain.setValueAtTime(node.gain.value, now)
+  node.gain.linearRampToValueAtTime(to, now + seconds)
+}
+
+function play(audio: AudioContext): void {
+  if (!wanted || !soundPrefs().music || document.visibilityState !== 'visible') return
+  const track = player(audio, wanted)
+  if (track.stopTimer) clearTimeout(track.stopTimer)
+  track.stopTimer = null
+  void track.element.play().catch(() => {
+    // refused (no touch yet after all): the next one will try again
+  })
+  fade(audio, track.gain, TRACKS[wanted].volume, FADE_IN)
+}
+
+function stop(track: Track): void {
+  const playing = players.get(track)
+  if (!playing) return
+  fade(playing.gain.context as AudioContext, playing.gain, 0, FADE_OUT)
+  if (playing.stopTimer) clearTimeout(playing.stopTimer)
+  playing.stopTimer = setTimeout(() => playing.element.pause(), FADE_OUT * 1000 + 50)
+}
+
+if (typeof window !== 'undefined') {
+  onAudioReady((audio) => {
+    current = audio
+    play(audio)
+  })
+  // hidden, it stops where it is; back, it goes on from there
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') for (const { element } of players.values()) element.pause()
+    else if (current) play(current)
+  })
+  subscribeSoundPrefs(() => {
+    if (!soundPrefs().music) for (const track of players.keys()) stop(track)
+    else if (current) play(current)
+  })
+}
+
+/** While the component that calls it is on screen, `track` plays (once the game may sound). */
+export function useMusic(track: Track): void {
+  useEffect(() => {
+    if (wanted && wanted !== track) stop(wanted)
+    wanted = track
+    if (current) play(current)
+    return () => {
+      if (wanted === track) wanted = null
+      stop(track)
+    }
+  }, [track])
+}
