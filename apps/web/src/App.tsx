@@ -347,11 +347,19 @@ function OnlineApp({
     }
   }, [roomId])
 
-  if (status.kind === 'closed') return <Closed reason={status.reason} started={table.view !== null} onLeave={onLeave} />
-
   if (table.view === null) {
-    return <RoomLobby pin={status.kind === 'waiting' ? roomId : null} onLeave={onLeave} />
+    // a join's window, its wait and its failure are the one window: only its panel changes
+    return (
+      <RoomLobby
+        pin={status.kind === 'waiting' ? roomId : null}
+        joining={room}
+        closed={status.kind === 'closed' ? status.reason : undefined}
+        onLeave={onLeave}
+      />
+    )
   }
+
+  if (status.kind === 'closed') return <Closed reason={status.reason} onLeave={onLeave} />
 
   return (
     // keyed by the game number: a rematch starts the screen over, queues and all

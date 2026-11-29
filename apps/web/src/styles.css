@@ -2347,6 +2347,8 @@ body {
   to { opacity: 1; transform: none; }
 }
 .menu-choice[data-leaving] .portal { animation: card-leave 280ms ease-in both; }
+/* settled: it takes over from a window just like it, already up: nothing comes in again */
+.menu-choice[data-settled] :is(.choice-floor, .choice-banner, .choice-note, .portal, .play-plate, .play-claw) { animation: none; }
 .portal-frame, .portal-frame img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .portal-frame img { filter: drop-shadow(0 10px 22px rgb(0 0 0 / 0.6)); }
 /* the opening (scripts/art.mjs prints its box): the swirl, cut to it by its mask, behind the frame */

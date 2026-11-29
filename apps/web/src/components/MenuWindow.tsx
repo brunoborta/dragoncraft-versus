@@ -101,6 +101,8 @@ export function MenuLogo({ dropped = false }: { dropped?: boolean }) {
  * foot, the way back at the top, the banner with its title under the logo,
  * and what the window holds under that (the cards, or a panel). `stage` keys
  * the banner and what is under it, so each window's is dealt afresh.
+ * `settled`: it is already up (it takes over from a window just like it), so
+ * nothing in it comes in again.
  */
 export function MenuWindow({
   label,
@@ -111,6 +113,7 @@ export function MenuWindow({
   backLabel = 'Back',
   leaving = false,
   closing = false,
+  settled = false,
   children,
   after,
 }: {
@@ -122,12 +125,13 @@ export function MenuWindow({
   backLabel?: string
   leaving?: boolean
   closing?: boolean
+  settled?: boolean
   children: ReactNode
   /** Beside the stage, not keyed with it (the sparks of the cards). */
   after?: ReactNode
 }) {
   return (
-    <section className="menu-choice" role="dialog" aria-modal="true" aria-label={label} data-leaving={leaving || undefined} data-closing={closing || undefined}>
+    <section className="menu-choice" role="dialog" aria-modal="true" aria-label={label} data-leaving={leaving || undefined} data-closing={closing || undefined} data-settled={settled || undefined}>
       {/* the stone floor the window stands on, its barrels and crates at the ends */}
       <Picture art={FLOOR} className="choice-floor" />
       <button type="button" className="choice-back" aria-label={backLabel} onClick={onBack}>
