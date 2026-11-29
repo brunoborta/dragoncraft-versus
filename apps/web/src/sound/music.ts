@@ -16,7 +16,9 @@ import { soundPrefs, subscribeSoundPrefs } from './prefs.js'
  * tens of MB) routed through the game's audio context, so it starts with the
  * first touch like every sound, and its volume can be faded, which an
  * <audio>'s own volume cannot do on an iPhone. Only one plays at a time: the
- * one whose screen is on.
+ * one asked for last by a screen still on. Two can be on at once (a game
+ * waits, paused, under the menu that opens it): the menu's plays, and as it
+ * goes the game's takes over.
  */
 export type Track = 'menu' | 'game'
 
@@ -30,6 +32,8 @@ const FADE_OUT = 0.8
 type Player = { element: HTMLAudioElement; gain: GainNode; stopTimer: ReturnType<typeof setTimeout> | null }
 
 const players = new Map<Track, Player>()
+// the screens on that asked for music, the last asked last: the last one's plays
+const claims: { track: Track }[] = []
 let wanted: Track | null = null
 let current: AudioContext | null = null
 
@@ -92,12 +96,21 @@ if (typeof window !== 'undefined') {
 /** While the component that calls it is on screen, `track` plays (once the game may sound). */
 export function useMusic(track: Track): void {
   useEffect(() => {
-    if (wanted && wanted !== track) stop(wanted)
-    wanted = track
-    if (current) play(current)
+    const claim = { track }
+    claims.push(claim)
+    settle()
     return () => {
-      if (wanted === track) wanted = null
-      stop(track)
+      claims.splice(claims.indexOf(claim), 1)
+      settle()
     }
   }, [track])
+}
+
+/** The last claim's track plays; whatever played before it, if other, fades out. */
+function settle(): void {
+  const next = claims.at(-1)?.track ?? null
+  if (next === wanted) return
+  if (wanted) stop(wanted)
+  wanted = next
+  if (current) play(current)
 }
