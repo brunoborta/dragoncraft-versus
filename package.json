@@ -11,6 +11,7 @@
     "dev": "npm run dev -w @dcv/web",
     "dev:online": "concurrently -k -n server,web \"npm run dev -w @dcv/server\" \"cross-env VITE_SERVER_URL=http://localhost:8080 npm run dev -w @dcv/web\"",
     "build": "npm run build -w @dcv/web",
+    "sounds": "node apps/web/scripts/sound-lab.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p packages/engine/tsconfig.json && tsc -p packages/ai/tsconfig.json && tsc -p packages/protocol/tsconfig.json && tsc -p apps/server/tsconfig.json && tsc -p apps/web/tsconfig.json"

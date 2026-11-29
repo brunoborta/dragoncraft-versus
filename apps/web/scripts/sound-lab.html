@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dragoncraft · sons</title>
+<style>
+  :root { color-scheme: dark; --bg:#14110d; --panel:#1f1a14; --line:#3a3127; --gold:#d9b45a; --text:#eadfc8; --dim:#9a8d76; --blue:#5aa9ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 16px; background:#0f0d0a; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0 12px 0 0; color:var(--gold); }
+  header .group { display:flex; gap:6px; align-items:center; padding-left:10px; border-left:1px solid var(--line); }
+  button { background:#2b241b; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 9px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--gold); }
+  button.primary { background:var(--gold); color:#1a1408; border-color:var(--gold); font-weight:600; }
+  button.on { background:var(--blue); color:#06121f; border-color:var(--blue); }
+  select, input[type=number] { background:#2b241b; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
+  main { display:grid; grid-template-columns: 380px 1fr; gap:16px; padding:16px; align-items:start; }
+  .library { position:sticky; top:62px; max-height:calc(100vh - 80px); overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .library h2, .slots h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:12px 0 6px; }
+  .library h2:first-child { margin-top:0; }
+  .file { display:grid; grid-template-columns: 28px 1fr auto auto; gap:6px; align-items:center; padding:3px 4px; border-radius:6px; cursor:grab; }
+  .file:hover { background:#2a231b; }
+  .file .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .file .meta { color:var(--dim); font-size:12px; font-variant-numeric:tabular-nums; }
+  .file .used { color:var(--gold); font-size:11px; }
+  .slots { display:grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap:12px; }
+  .slots h2 { grid-column: 1 / -1; margin-top:10px; }
+  .slot { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .slot.active { border-color:var(--gold); }
+  .slot.drop { border-color:var(--blue); background:#1b2230; }
+  .slot.new { box-shadow: inset 3px 0 0 var(--blue); }
+  .slot-head { display:flex; gap:8px; align-items:center; }
+  .slot-head .title { flex:1; }
+  .slot-head .title b { font-size:15px; }
+  .slot-head .title code { color:var(--dim); font-size:12px; margin-left:6px; }
+  .slot .hint { color:var(--dim); font-size:12px; margin:2px 0 6px; }
+  .trim { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:12px; color:var(--dim); }
+  .trim input[type=range] { flex:1; }
+  .trim output { width:52px; text-align:right; color:var(--text); font-variant-numeric:tabular-nums; }
+  .take-tools { display:flex; flex-direction:column; gap:3px; }
+  .take-tools button { padding:1px 5px; }
+  .take { display:grid; grid-template-columns: 28px 1fr 28px; gap:6px; align-items:center; margin-top:6px; }
+  .take .label { font-size:12px; color:var(--dim); display:flex; justify-content:space-between; gap:8px; }
+  .take canvas { width:100%; height:44px; display:block; background:#120f0b; border-radius:4px; cursor:crosshair; }
+  .empty { color:var(--dim); font-size:12px; border:1px dashed var(--line); border-radius:6px; padding:10px; text-align:center; margin-top:6px; }
+  .log { white-space:pre; font:11px/1.3 ui-monospace, monospace; background:#0b0a08; border:1px solid var(--line); border-radius:8px; padding:8px; margin:0 16px 16px; max-height:280px; overflow:auto; display:none; }
+  .status { color:var(--dim); font-size:12px; }
+  .dirty { color:var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sons do Dragoncraft</h1>
+  <div class="group">
+    Música
+    <select id="music">
+      <option value="">nenhuma</option>
+      <option value="game">jogo</option>
+      <option value="menu">menu</option>
+    </select>
+  </div>
+  <div class="group" id="scenes">Em contexto:</div>
+  <div class="group">
+    <button id="stop">■ parar</button>
+  </div>
+  <div class="group">
+    <button id="save" class="primary">Salvar</button>
+    <button id="build" title="salva e roda scripts/sound.mjs: os arquivos do jogo são refeitos">Salvar e gerar</button>
+    <span class="status" id="status"></span>
+  </div>
+</header>
+<main>
+  <aside class="library" id="library">carregando…</aside>
+  <section class="slots" id="slots"></section>
+</main>
+<pre class="log" id="log"></pre>
+
+<script type="module">
+// the same measure and level as scripts/sound.mjs: the loudest 50ms in RMS brought to LEVEL, plus the
+// sound's trim; then what the game does to every recorded take (+3dB, then the master at 0.7)
+const LEVEL = -26
+const CEILING = -1.5
+const RECORDED = 1.4
+const MASTER = 0.7
+const MUSIC_VOLUME = 0.52
+const SILENCE = 10 ** (-50 / 20)
+
+const SLOTS = [
+  ['Tabuleiro', [
+    ['draw', 'Tirar ficha do saco'],
+    ['select', 'Primeiro clique no tabuleiro', 'antes de confirmar', { fresh: true }],
+    ['place', 'Ficha pousada', 'a confirmação'],
+    ['stack', 'Ficha sobre outra'],
+    ['move', 'Fichas empurradas'],
+    ['swap', 'Fichas trocadas'],
+    ['pick', 'Escolha do cristal', 'fire up do cristal: das 3 fichas tiradas, a escolhida (as outras voltam pro saco)'],
+    ['turn', 'Passar a vez'],
+    ['undo', 'Desfazer'],
+  ]],
+  ['Moeda', [
+    ['coin', 'Usar a moeda'],
+    ['card', 'Carta recebida', 'uma por vez, ao usar a moeda', { fresh: true }],
+  ]],
+  ['Fire up', [
+    ['fire', 'Fire up: o estouro', 'o fogo grande, comum a todos os dragões', { fresh: true }],
+    ['fire-burn', 'Fogo queimando', 'em loop até a ação terminar', { fresh: true, loop: true }],
+    ['fire-bread', 'Fire up: pão', 'só se quiser um próprio deste dragão'],
+    ['fire-crystal', 'Fire up: cristal', 'só se quiser um próprio deste dragão'],
+    ['fire-iron', 'Fire up: ferro', 'só se quiser um próprio deste dragão'],
+    ['fire-meat', 'Fire up: carne', 'só se quiser um próprio deste dragão'],
+    ['fire-plant', 'Fire up: planta', 'só se quiser um próprio deste dragão'],
+    ['fire-potion', 'Fire up: poção', 'só se quiser um próprio deste dragão'],
+  ]],
+  ['Pavio', [
+    ['fuse-burn', 'Pavio queimando', 'o chiado, em loop o tempo todo enquanto o pavio corre', { fresh: true, loop: true }],
+    ['fuse', 'Últimos 10 segundos', 'o heartbeat: começa quando faltam 10s, junto com o chiado (que continua), até o pavio acabar', { fresh: true, loop: true }],
+    ['burst', 'Pavio estourou'],
+  ]],
+  ['Placar e fim', [
+    ['score', 'Ponto seu'],
+    ['scoreTheirs', 'Ponto do outro'],
+    ['win', 'Vitória'],
+    ['lose', 'Derrota'],
+  ]],
+  ['Menu', [
+    ['click', 'Clique de botão', '', { fresh: true }],
+    ['play', 'Play', '', { fresh: true }],
+    ['menu-cards', 'Cartas do menu', '', { fresh: true }],
+  ]],
+]
+const INFO = Object.fromEntries(SLOTS.flatMap(([, slots]) => slots.map(([name, label, hint = '', extra = {}]) => [name, { label, hint, ...extra }])))
+
+// a scene: [at ms, slot] to play once, or [at ms, slot, 'loop', until ms] for a loop
+const SCENES = {
+  'Jogada': [[0, 'draw'], [700, 'select'], [1500, 'place'], [2400, 'turn']],
+  'Empilhar': [[0, 'draw'], [700, 'select'], [1500, 'stack'], [2400, 'turn']],
+  'Desfazer': [[0, 'select'], [700, 'place'], [1700, 'undo']],
+  'Moeda': [[0, 'coin'], [500, 'card'], [850, 'card'], [1200, 'card'], [2200, 'turn']],
+  'Fire up': [[0, 'fire'], [250, 'fire-burn', 'loop', 4200], [1800, 'select'], [2800, 'place'], [3800, 'stack'], [4600, 'turn']],
+  // a whole turn's fuse, 30s: hissing all through, the heartbeat from 10s left, the burst at 0
+  'Pavio': [[0, 'fuse-burn', 'loop', 30000], [20000, 'fuse', 'loop', 30000], [30000, 'burst']],
+  'Ponto': [[0, 'place'], [500, 'score'], [2000, 'place'], [2500, 'scoreTheirs']],
+  // the menus going deeper: see climb
+  'Menu': null,
+}
+
+let ctx = null
+let out = null
+const buffers = new Map() // file → mono AudioBuffer
+const levels = new Map() // file → loudest 50ms, whole file, dB
+let choices = { slots: {} }
+let active = null
+let dirty = false
+const playing = new Set()
+
+function audio() {
+  if (ctx) return ctx
+  ctx = new AudioContext()
+  const master = ctx.createGain()
+  master.gain.value = MASTER
+  master.connect(ctx.destination)
+  out = ctx.createGain()
+  out.gain.value = RECORDED
+  out.connect(master)
+  return ctx
+}
+
+async function load(file) {
+  if (buffers.has(file)) return buffers.get(file)
+  const mono = await decode('/src/' + encodeURIComponent(file).replace(/%2F/g, '/'))
+  buffers.set(file, mono)
+  return mono
+}
+
+async function decode(url) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(await response.text())
+  const decoded = await audio().decodeAudioData(await response.arrayBuffer())
+  // mono, as the game gets it
+  const mono = ctx.createBuffer(1, decoded.length, decoded.sampleRate)
+  const data = mono.getChannelData(0)
+  for (let c = 0; c < decoded.numberOfChannels; c++) {
+    const channel = decoded.getChannelData(c)
+    for (let i = 0; i < data.length; i++) data[i] += channel[i] / decoded.numberOfChannels
+  }
+  return mono
+}
+
+const rendered = new Map()
+
+/** What a take sounds like in the game: its file and the part kept, or, sped up, ffmpeg's render of it. */
+async function takeBuffer(name, take) {
+  const tempo = slot(name).tempo ?? 1
+  if (tempo === 1) return { buffer: await load(take.file), start: take.start, end: take.end }
+  const query = new URLSearchParams({ file: take.file, start: take.start ?? 0, tempo })
+  if (take.end != null) query.set('end', take.end)
+  const key = query.toString()
+  if (!rendered.has(key)) rendered.set(key, decode('/render?' + key))
+  return { buffer: await rendered.get(key), start: 0, end: null }
+}
+
+/** Where the sound starts once its silence is cut, and its loudest 50ms (dB), between start and end (s). */
+function measure(buffer, start = 0, end = null) {
+  const data = buffer.getChannelData(0)
+  const rate = buffer.sampleRate
+  let from = Math.floor(start * rate)
+  const to = Math.min(data.length, end == null ? data.length : Math.floor(end * rate))
+  while (from < to && Math.abs(data[from]) < SILENCE) from++
+  const size = Math.round(rate * 0.05)
+  let loudest = 0
+  for (let w = from; w < to; w += size) {
+    let sum = 0
+    const stop = Math.min(to, w + size)
+    for (let i = w; i < stop; i++) sum += data[i] * data[i]
+    loudest = Math.max(loudest, Math.sqrt(sum / Math.max(1, stop - w)))
+  }
+  return { from: from / rate, to: to / rate, loud: loudest > 0 ? 20 * Math.log10(loudest) : -Infinity }
+}
+
+function slot(name) {
+  return (choices.slots[name] ??= { trim: 0, takes: [] })
+}
+
+/** One take of a slot, levelled as sound.mjs would make it. Returns a stop function. */
+async function playTake(name, take, { at = 0, loop = false, until = null, step = 0 } = {}) {
+  const { buffer, start, end } = await takeBuffer(name, take)
+  const { from, to, loud } = measure(buffer, start, end)
+  if (!Number.isFinite(loud)) return () => {}
+  const gain = ctx.createGain()
+  gain.gain.value = 10 ** ((LEVEL + slot(name).trim - loud) / 20)
+  // the script's limiter, near enough
+  const limit = ctx.createDynamicsCompressor()
+  limit.threshold.value = CEILING
+  limit.knee.value = 0
+  limit.ratio.value = 20
+  limit.attack.value = 0.001
+  limit.release.value = 0.05
+  const fade = ctx.createGain()
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  // the pitch raised by steps, as the game would: a little each time
+  source.detune.value = step * (slot(name).step ?? 0) * 100
+  source.connect(gain).connect(limit).connect(fade).connect(out)
+  const when = ctx.currentTime + at / 1000
+  if (loop) {
+    source.loop = true
+    source.loopStart = from
+    source.loopEnd = to
+    fade.gain.setValueAtTime(0, when)
+    fade.gain.linearRampToValueAtTime(1, when + 0.3)
+    source.start(when, from)
+  } else {
+    source.start(when, from, to - from)
+  }
+  const entry = { stop: (soft = true) => {
+    const now = ctx.currentTime
+    if (soft) {
+      fade.gain.cancelScheduledValues(now)
+      fade.gain.setValueAtTime(fade.gain.value, now)
+      fade.gain.linearRampToValueAtTime(0, now + 0.4)
+      source.stop(now + 0.45)
+    } else source.stop()
+    playing.delete(entry)
+  } }
+  playing.add(entry)
+  source.onended = () => playing.delete(entry)
+  if (until != null) {
+    const stopAt = when + (until - at) / 1000
+    fade.gain.setValueAtTime(1, stopAt - 0.5)
+    fade.gain.linearRampToValueAtTime(0, stopAt)
+    source.stop(stopAt + 0.05)
+  }
+  return entry.stop
+}
+
+/** A slot: one of its takes, at random, as the game picks it. */
+function playSlot(name, options = {}) {
+  const takes = slot(name).takes
+  if (!takes.length) return null
+  return playTake(name, takes[Math.floor(Math.random() * takes.length)], { loop: INFO[name]?.loop, ...options })
+}
+
+/** The whole file, at the level (no trim). */
+async function playFile(file) {
+  stopAll(false)
+  const buffer = await load(file)
+  const { from, loud } = measure(buffer)
+  const gain = ctx.createGain()
+  gain.gain.value = 10 ** ((LEVEL - loud) / 20)
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  source.connect(gain).connect(out)
+  source.start(0, from)
+  const entry = { stop: () => { source.stop(); playing.delete(entry) } }
+  playing.add(entry)
+  source.onended = () => playing.delete(entry)
+}
+
+function stopAll(soft = true) {
+  for (const entry of [...playing]) entry.stop(soft)
+}
+
+// music, as the game would play the track chosen: brought to MUSIC_LEVEL plus its trim (what sound.mjs does),
+// then at the game's volume, straight out; looped over the part kept
+const MUSIC_LEVEL = -16
+const MUSICS = [['menu', 'Música do menu'], ['game', 'Música do jogo', 'partidas e tutorial']]
+const track = new Audio()
+let trackGain = null
+let trackName = null
+let trackLoud = null
+
+function src(file) {
+  return '/src/' + encodeURIComponent(file).replace(/%2F/g, '/')
+}
+
+async function measureTrack(music) {
+  const query = new URLSearchParams({ file: music.file, start: music.start ?? 0, fade: music.fade ?? 0 })
+  if (music.end != null) query.set('end', music.end)
+  return (await fetch('/loudness?' + query)).json()
+}
+
+function trackVolume() {
+  const music = choices.music[trackName]
+  if (!trackGain || !music || !Number.isFinite(trackLoud)) return
+  trackGain.gain.value = MUSIC_VOLUME * 10 ** ((MUSIC_LEVEL + (music.trim ?? 0) - trackLoud) / 20)
+}
+
+async function playMusic(name) {
+  audio()
+  if (!trackGain) {
+    trackGain = ctx.createGain()
+    ctx.createMediaElementSource(track).connect(trackGain).connect(ctx.destination)
+  }
+  track.pause()
+  trackName = name
+  document.getElementById('music').value = name ?? ''
+  drawPlaying()
+  if (!name) return
+  const music = choices.music[name]
+  status('medindo a música…')
+  trackGain.gain.value = 0
+  const { lufs } = await measureTrack(music)
+  if (trackName !== name) return
+  trackLoud = lufs
+  trackVolume()
+  status(`${MUSICS.find(([n]) => n === name)[1]}: ${db(lufs)} LUFS no arquivo, vai a ${MUSIC_LEVEL + (music.trim ?? 0)} no jogo`)
+  if (!track.src.endsWith(src(music.file))) track.src = src(music.file)
+  track.currentTime = music.start ?? 0
+  void track.play()
+}
+
+track.ontimeupdate = () => {
+  const music = choices.music[trackName]
+  if (!music) return
+  const end = music.end ?? track.duration
+  if (track.currentTime >= end - 0.05) {
+    track.currentTime = music.start ?? 0
+    trackVolume()
+    return
+  }
+  // the fade the game's file ends in, heard here as it loops
+  const fade = music.fade ?? 0
+  const left = end - track.currentTime
+  if (fade > 0 && left < fade && trackGain) {
+    trackVolume()
+    trackGain.gain.value *= Math.max(0, left / fade)
+  }
+}
+track.onended = () => {
+  const music = choices.music[trackName]
+  if (!music) return
+  track.currentTime = music.start ?? 0
+  void track.play()
+}
+
+document.getElementById('music').onchange = (event) => playMusic(event.target.value || null)
+
+function drawPlaying() {
+  for (const button of document.querySelectorAll('[data-music]')) {
+    button.textContent = button.dataset.music === trackName ? '■ parar' : '▶ tocar'
+  }
+}
+
+function drawMusic(name, label, hint, tracks) {
+  const music = choices.music[name]
+  const value = el('output', { textContent: (music.trim >= 0 ? '+' : '') + (music.trim ?? 0).toFixed(1) + 'dB' })
+  const range = el('input', { type: 'range', min: -15, max: 6, step: 0.5, value: music.trim ?? 0 })
+  range.oninput = () => {
+    music.trim = Number(range.value)
+    value.textContent = (music.trim >= 0 ? '+' : '') + music.trim.toFixed(1) + 'dB'
+    if (trackName === name) trackVolume()
+    changed()
+  }
+  range.ondblclick = () => { range.value = 0; range.oninput() }
+  const pick = el('select', {}, ...[...new Set([music.file, ...tracks])].map((file) => el('option', { value: file, textContent: file, selected: file === music.file })))
+  pick.onchange = () => {
+    // a new track: all of it, unfaded, until cut
+    Object.assign(music, { file: pick.value, start: 0, end: null, fade: 0 })
+    changed()
+    drawSlots()
+    if (trackName === name) playMusic(name)
+  }
+  const number = (key, title, placeholder) => {
+    const input = el('input', { type: 'number', min: 0, step: 0.1, value: music[key] ?? '', placeholder, title, style: 'width:80px' })
+    input.onchange = () => {
+      music[key] = input.value === '' ? (key === 'end' ? null : 0) : Number(input.value)
+      changed()
+      if (trackName === name) playMusic(name)
+    }
+    return input
+  }
+  const play = el('button', { textContent: '▶ tocar', onclick: () => playMusic(trackName === name ? null : name) })
+  play.dataset.music = name
+  const card = el('div', { className: 'slot new' },
+    el('div', { className: 'slot-head' },
+      el('div', { className: 'title' }, el('b', { textContent: label }), el('code', { textContent: `music/${name}.mp3` })),
+      play,
+    ),
+    hint ? el('div', { className: 'hint', textContent: hint }) : null,
+    el('div', { className: 'trim' }, 'arquivo', pick),
+    el('div', { className: 'trim' }, 'volume', range, value),
+    el('div', { className: 'trim' },
+      'início', number('start', 'onde a música começa, em segundos', '0'),
+      'fim', number('end', 'onde ela acaba (vazio: no fim do arquivo)', 'fim'),
+      'fade', number('fade', 'segundos de fade antes do fim, pra voltar ao começo sem pulo', '0'),
+    ),
+  )
+  card.ondragover = (event) => { event.preventDefault(); card.classList.add('drop') }
+  card.ondragleave = () => card.classList.remove('drop')
+  card.ondrop = (event) => {
+    event.preventDefault()
+    const file = event.dataTransfer.getData('text/plain')
+    if (!file) return
+    Object.assign(music, { file, start: 0, end: null, fade: 0 })
+    changed()
+    drawSlots()
+  }
+  return card
+}
+
+async function scene(name) {
+  if (!SCENES[name]) return climb('menu-cards', { clicks: true })
+  audio()
+  stopAll(false)
+  const used = [...new Set(SCENES[name].map(([, s]) => s))]
+  status('preparando…')
+  await Promise.all(used.flatMap((s) => slot(s).takes.map((take) => takeBuffer(s, take))))
+  const missing = [...new Set(SCENES[name].map(([, s]) => s))].filter((s) => !slot(s).takes.length)
+  status(missing.length ? `${name}: sem som em ${missing.join(', ')} (o jogo usaria o sintetizado)` : name)
+  for (const [at, which, kind, until] of SCENES[name]) {
+    playSlot(which, kind === 'loop' ? { at, loop: true, until } : { at, loop: false, step: kind === 'step' ? until : 0 })
+  }
+}
+
+// --- drawing ---
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  for (const child of children) if (child != null) node.append(child)
+  return node
+}
+
+const db = (value) => (Number.isFinite(value) ? value.toFixed(1) : '—')
+const seconds = (value) => value.toFixed(2) + 's'
+
+function status(text) {
+  document.getElementById('status').innerHTML = (dirty ? '<span class="dirty">● não salvo</span> ' : '') + (text ?? '')
+}
+
+function changed() {
+  dirty = true
+  status()
+}
+
+function usedBy(file) {
+  return Object.entries(choices.slots).filter(([, s]) => s.takes.some((t) => t.file === file)).map(([n]) => n)
+}
+
+async function drawLibrary(files) {
+  const library = document.getElementById('library')
+  library.replaceChildren()
+  const folders = Map.groupBy(files, (file) => file.split('/').slice(0, -1).join('/') || '.')
+  for (const [folder, list] of folders) {
+    library.append(el('h2', { textContent: folder }))
+    for (const file of list) {
+      const meta = el('span', { className: 'meta', textContent: '…' })
+      const used = el('span', { className: 'used' })
+      const row = el('div', { className: 'file', draggable: true, title: file },
+        el('button', { textContent: '▶', onclick: () => playFile(file) }),
+        el('span', { className: 'name', textContent: file.split('/').pop() }),
+        used,
+        meta,
+      )
+      row.dataset.file = file
+      row.ondragstart = (event) => event.dataTransfer.setData('text/plain', file)
+      row.ondblclick = () => active && addTake(active, file)
+      library.append(row)
+      load(file).then((buffer) => {
+        const { loud } = measure(buffer)
+        levels.set(file, loud)
+        meta.textContent = `${seconds(buffer.duration)} · ${db(loud)}dB`
+      }).catch(() => (meta.textContent = 'não abre'))
+    }
+  }
+  markUsed()
+  library.prepend(el('p', { className: 'status', textContent: 'Tudo toca no mesmo nível. Arraste um arquivo para um som (ou dê dois cliques para pôr no som selecionado).' }))
+}
+
+function markUsed() {
+  for (const row of document.querySelectorAll('.file')) {
+    const names = usedBy(row.dataset.file)
+    row.querySelector('.used').textContent = names.length ? names.join(', ') : ''
+  }
+}
+
+function addTake(name, file) {
+  slot(name).takes.push({ file, start: 0, end: null })
+  changed()
+  drawSlots()
+  markUsed()
+}
+
+function drawSlots() {
+  const holder = document.getElementById('slots')
+  holder.replaceChildren()
+  holder.append(el('h2', { textContent: 'Música' }))
+  for (const [name, label, hint] of MUSICS) holder.append(drawMusic(name, label, hint, tracks))
+  drawPlaying()
+  for (const [group, list] of SLOTS) {
+    holder.append(el('h2', { textContent: group }))
+    for (const [name] of list) holder.append(drawSlot(name))
+  }
+}
+
+function drawSlot(name) {
+  const info = INFO[name]
+  const data = slot(name)
+  const value = el('output', { textContent: (data.trim >= 0 ? '+' : '') + data.trim.toFixed(1) + 'dB' })
+  const range = el('input', { type: 'range', min: -15, max: 6, step: 0.5, value: data.trim })
+  range.oninput = () => {
+    data.trim = Number(range.value)
+    value.textContent = (data.trim >= 0 ? '+' : '') + data.trim.toFixed(1) + 'dB'
+    changed()
+  }
+  range.onchange = () => playSlot(name, { until: info.loop ? 3000 : null })
+  range.ondblclick = () => { data.trim = 0; range.value = 0; range.oninput() }
+  const speed = el('output', { textContent: (data.tempo ?? 1).toFixed(2) + 'x' })
+  const tempo = el('input', { type: 'range', min: 0.5, max: 2.5, step: 0.05, value: data.tempo ?? 1, title: 'mais rápido sem mudar o tom' })
+  tempo.oninput = () => { data.tempo = Number(tempo.value); speed.textContent = data.tempo.toFixed(2) + 'x'; changed() }
+  tempo.onchange = () => playSlot(name, { until: info.loop ? 3000 : null })
+  tempo.ondblclick = () => { tempo.value = 1; tempo.oninput() }
+  const rise = el('output', { textContent: '+' + (data.step ?? 0).toFixed(2) + 'st' })
+  const step = el('input', { type: 'range', min: 0, max: 3, step: 0.25, value: data.step ?? 0, title: 'quanto o tom sobe a cada menu mais fundo, em semitons' })
+  step.oninput = () => { data.step = Number(step.value); rise.textContent = '+' + data.step.toFixed(2) + 'st'; changed() }
+  step.onchange = () => climb(name)
+  step.ondblclick = () => { step.value = 0; step.oninput() }
+  const card = el('div', { className: 'slot' + (info.fresh ? ' new' : '') + (active === name ? ' active' : '') },
+    el('div', { className: 'slot-head' },
+      el('div', { className: 'title' }, el('b', { textContent: info.label }), el('code', { textContent: name + (info.loop ? ' · loop' : '') })),
+      el('button', { textContent: '▶ sortear', title: 'uma das variações, ao acaso, como no jogo', onclick: () => { audio(); stopAll(false); playSlot(name, { until: info.loop ? 4000 : null }) } }),
+    ),
+    info.hint ? el('div', { className: 'hint', textContent: info.hint }) : null,
+    el('div', { className: 'trim' }, 'volume', range, value),
+    el('div', { className: 'trim' }, 'velocidade', tempo, speed),
+    el('div', { className: 'trim' }, 'tom por menu', step, rise, el('button', { textContent: '▶ menus', title: 'o som inteiro em 3 menus, um dentro do outro: cada um um passo mais agudo', onclick: () => climb(name) })),
+  )
+  card.onclick = () => {
+    active = name
+    for (const other of document.querySelectorAll('.slot.active')) other.classList.remove('active')
+    card.classList.add('active')
+  }
+  card.ondragover = (event) => { event.preventDefault(); card.classList.add('drop') }
+  card.ondragleave = () => card.classList.remove('drop')
+  card.ondrop = (event) => {
+    event.preventDefault()
+    card.classList.remove('drop')
+    const file = event.dataTransfer.getData('text/plain')
+    if (file) addTake(name, file)
+  }
+  if (!data.takes.length) {
+    card.append(el('div', { className: 'empty', textContent: info.fresh ? 'arraste um som aqui' : 'arraste um som aqui (hoje o jogo usa o sintetizado)' }))
+  }
+  data.takes.forEach((take, index) => card.append(drawTake(name, take, index)))
+  return card
+}
+
+function drawTake(name, take, index) {
+  const canvas = el('canvas')
+  const label = el('div', { className: 'label' })
+  const row = el('div', { className: 'take' },
+    el('button', { textContent: '▶', onclick: (event) => { event.stopPropagation(); audio(); stopAll(false); playTake(name, take, { loop: INFO[name].loop, until: INFO[name].loop ? 4000 : null }) } }),
+    el('div', {}, label, canvas),
+    el('div', { className: 'take-tools' },
+    el('button', { textContent: '✂', title: 'separar as batidas: uma variação por batida', onclick: async (event) => {
+      event.stopPropagation()
+      const hits = split(await load(take.file), take.start, take.end)
+      if (hits.length < 2) return status('só achei uma batida aí')
+      slot(name).takes.splice(index, 1, ...hits.map(([start, end]) => ({ file: take.file, start, end })))
+      changed()
+      drawSlots()
+      status(hits.length + ' batidas separadas')
+    } }),
+    el('button', { textContent: '✕', title: 'tirar', onclick: (event) => {
+      event.stopPropagation()
+      slot(name).takes.splice(index, 1)
+      changed()
+      drawSlots()
+      markUsed()
+    } }),
+    ),
+  )
+  load(take.file).then((buffer) => {
+    const paint = () => {
+      const width = (canvas.width = canvas.clientWidth * devicePixelRatio)
+      const height = (canvas.height = canvas.clientHeight * devicePixelRatio)
+      const g = canvas.getContext('2d')
+      const data = buffer.getChannelData(0)
+      const { from, to, loud } = measure(buffer, take.start, take.end)
+      const x = (s) => (s / buffer.duration) * width
+      g.fillStyle = 'rgba(217,180,90,0.13)'
+      g.fillRect(x(from), 0, x(to) - x(from), height)
+      const step = data.length / width
+      for (let px = 0; px < width; px++) {
+        let peak = 0
+        const begin = Math.floor(px * step)
+        for (let i = begin; i < begin + step && i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]))
+        const s = (px / width) * buffer.duration
+        g.fillStyle = s >= from && s <= to ? '#d9b45a' : '#5a4e3a'
+        const h = Math.max(1, peak * height)
+        g.fillRect(px, (height - h) / 2, 1, h)
+      }
+      const cut = take.start > 0 || take.end != null
+      label.replaceChildren(
+        el('span', { textContent: take.file.split('/').pop() }),
+        el('span', { textContent: `${cut ? `corte ${seconds(take.start)}–${seconds(take.end ?? buffer.duration)} · ` : ''}${seconds(to - from)} · era ${db(loud)}dB` }),
+      )
+    }
+    requestAnimationFrame(paint)
+    // drag across the wave to keep only that part; a click without a drag keeps it all
+    let down = null
+    const time = (event) => {
+      const box = canvas.getBoundingClientRect()
+      return Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * buffer.duration
+    }
+    canvas.onpointerdown = (event) => {
+      event.stopPropagation()
+      canvas.setPointerCapture(event.pointerId)
+      down = time(event)
+    }
+    canvas.onpointermove = (event) => {
+      if (down == null) return
+      const now = time(event)
+      take.start = Math.min(down, now)
+      take.end = Math.max(down, now)
+      paint()
+    }
+    canvas.onpointerup = (event) => {
+      if (down == null) return
+      const now = time(event)
+      if (Math.abs(now - down) < buffer.duration * 0.01) {
+        take.start = 0
+        take.end = null
+      } else {
+        take.start = +Math.min(down, now).toFixed(3)
+        take.end = +Math.max(down, now).toFixed(3)
+      }
+      down = null
+      paint()
+      changed()
+      audio()
+      stopAll(false)
+      playTake(name, take, { loop: INFO[name].loop, until: INFO[name].loop ? 4000 : null })
+    }
+  })
+  return row
+}
+
+/**
+ * A slot's sound as the menus go deeper: whole, once per menu, each menu a
+ * step higher than the one it was opened from (the main menu, then one in
+ * it, then one in that). With `clicks`, the click that opens each menu
+ * between them, and Play at the end.
+ */
+async function climb(name, { clicks = false } = {}) {
+  audio()
+  stopAll(false)
+  const takes = slot(name).takes
+  if (!takes.length) return status(`${INFO[name].label}: sem som`)
+  await Promise.all([name, 'click', 'play'].flatMap((s) => slot(s).takes.map((take) => takeBuffer(s, take))))
+  let at = 0
+  for (let level = 0; level < 3; level++) {
+    if (clicks && level > 0 && slot('click').takes.length) {
+      playSlot('click', { at })
+      at += 300
+    }
+    const take = takes[Math.floor(Math.random() * takes.length)]
+    const { buffer, start, end } = await takeBuffer(name, take)
+    const { from, to } = measure(buffer, start, end)
+    playTake(name, take, { at, step: level })
+    // raised, it plays a little faster too: the next menu waits for this one's end, and a breath
+    at += ((to - from) / 2 ** ((level * (slot(name).step ?? 0)) / 12)) * 1000 + 900
+  }
+  if (clicks) playSlot('play', { at })
+  status(`${INFO[name].label}: 3 menus, cada um +${(slot(name).step ?? 0).toFixed(2)} semitom acima do anterior`)
+}
+
+/** Where each hit in a file begins and ends: a rise out of quiet, until the next one or its tail dies. */
+function split(buffer, start = 0, end = null) {
+  const data = buffer.getChannelData(0)
+  const rate = buffer.sampleRate
+  const size = Math.round(rate * 0.01)
+  const first = Math.floor(start * rate)
+  const last = Math.min(data.length, end == null ? data.length : Math.floor(end * rate))
+  const level = []
+  for (let w = first; w < last; w += size) {
+    let sum = 0
+    for (let i = w; i < Math.min(last, w + size); i++) sum += data[i] * data[i]
+    level.push(10 * Math.log10(sum / size + 1e-12))
+  }
+  const top = Math.max(...level)
+  const onsets = []
+  let quiet = true
+  level.forEach((db, i) => {
+    if (quiet && db > top - 24) { onsets.push(i); quiet = false }
+    else if (db < top - 36) quiet = true
+  })
+  const at = (i) => +((first + i * size) / rate).toFixed(3)
+  return onsets.map((onset, n) => {
+    const next = onsets[n + 1] ?? level.length
+    let tail = next - 1
+    while (tail > onset && level[tail] < top - 50) tail--
+    return [at(Math.max(0, onset - 1)), at(Math.min(next - 1, tail + 2))]
+  })
+}
+
+async function save() {
+  // nothing kept for a sound left empty and on the level
+  const slots = Object.fromEntries(Object.entries(choices.slots).filter(([, s]) => s.takes.length || s.trim || (s.tempo ?? 1) !== 1 || s.step))
+  const response = await fetch('/sounds.json', { method: 'POST', body: JSON.stringify({ slots, music: choices.music }) })
+  if (!response.ok) throw new Error(await response.text())
+  dirty = false
+  status('salvo em designs/sound/sounds.json')
+}
+
+for (const name of Object.keys(SCENES)) {
+  document.getElementById('scenes').append(el('button', { textContent: name, onclick: () => scene(name) }))
+}
+document.getElementById('stop').onclick = () => { stopAll(); playMusic(null) }
+document.getElementById('save').onclick = () => save().catch((error) => status('não salvou: ' + error.message))
+document.getElementById('build').onclick = async () => {
+  try {
+    await save()
+    status('gerando…')
+    const response = await fetch('/build', { method: 'POST' })
+    const log = document.getElementById('log')
+    log.style.display = 'block'
+    log.textContent = await response.text()
+    status(response.ok ? 'gerado: os arquivos do jogo foram refeitos' : 'o script falhou (veja abaixo)')
+  } catch (error) {
+    status('falhou: ' + error.message)
+  }
+}
+addEventListener('beforeunload', (event) => { if (dirty) event.preventDefault() })
+addEventListener('pointerdown', () => void audio().resume(), true)
+
+choices = await (await fetch('/sounds.json')).json()
+choices.slots ??= {}
+let tracks = await (await fetch('/tracks')).json()
+drawSlots()
+let known = await (await fetch('/files')).json()
+drawLibrary(known)
+// a file dropped into designs/sound shows up as soon as the page is looked at again, with no reload
+addEventListener('focus', async () => {
+  const fresh = await (await fetch('/tracks')).json()
+  if (fresh.join('\n') !== tracks.join('\n')) {
+    tracks = fresh
+    drawSlots()
+  }
+  const files = await (await fetch('/files')).json()
+  if (files.join('\n') === known.join('\n')) return
+  known = files
+  drawLibrary(files)
+})
+</script>
+</body>
+</html>
