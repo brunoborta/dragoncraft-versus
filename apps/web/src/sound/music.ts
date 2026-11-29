@@ -10,7 +10,7 @@ import { soundPrefs, subscribeSoundPrefs } from './prefs.js'
  *  - the menu's: "Celtic Winds" by Psychronic;
  *  - the table's, in a game and in the tutorial: "Ancient Celtic Epic
  *    Soundtrack 03" by vjgalaxy, its end faded so it loops back into its own
- *    soft opening. Lower than the menu's: under it the table's sounds are heard.
+ *    soft opening.
  *
  * Each streams from an <audio> element (three minutes decoded whole would be
  * tens of MB) routed through the game's audio context, so it starts with the
@@ -23,8 +23,9 @@ import { soundPrefs, subscribeSoundPrefs } from './prefs.js'
 export type Track = 'menu' | 'game'
 
 const TRACKS: Record<Track, { url: string; volume: number }> = {
-  menu: { url: menuTrack, volume: 0.45 },
-  game: { url: gameTrack, volume: 0.4 },
+  // both tracks come out of scripts/sound.mjs at the same loudness
+  menu: { url: menuTrack, volume: 0.52 },
+  game: { url: gameTrack, volume: 0.52 },
 }
 const FADE_IN = 1.5
 const FADE_OUT = 0.8
