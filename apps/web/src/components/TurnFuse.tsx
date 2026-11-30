@@ -1,5 +1,5 @@
 import { FUSE_MS } from '@dcv/protocol'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { BOARD_LOOP } from '../geometry.js'
 import type { TableClock } from '../game/table.js'
@@ -95,7 +95,9 @@ export function TurnFuse({ clock, area }: { clock: TableClock; area: RefObject<H
   latest.current = clock
   useFuseSounds(latest)
 
-  useLayoutEffect(() => {
+  // a passive effect, not a layout one: online the first view already has a clock, so this
+  // mounts with the board, and the board's area is only in its ref once the layout effects are done
+  useEffect(() => {
     const box = area.current
     const measure = () => {
       const board = box?.querySelector<SVGSVGElement>('svg.board')
