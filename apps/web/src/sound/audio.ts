@@ -71,25 +71,39 @@ function running(audio: AudioContext): void {
 
 function wake(): void {
   const audio = context()
-  if (audio && audio.state === 'suspended' && document.visibilityState === 'visible') {
-    void audio.resume().then(() => running(audio))
+  // not running: suspended, or Safari's "interrupted" (a call, another app's sound)
+  if (audio && audio.state !== 'running' && audio.state !== 'closed' && document.visibilityState === 'visible') {
+    void audio.resume().then(() => running(audio), () => {
+      // refused: the next touch tries again
+    })
   } else if (audio?.state === 'running') {
     running(audio)
   }
 }
 
 let listening = false
+// told of every touch or key: what a browser lets start only then (an <audio>'s play) can try again
+const touched = new Set<() => void>()
 
-/** Once, as the app starts: the first touch or key lets the game sound; hidden, it sleeps. */
+/** `listener` is told of every touch or key on the page. */
+export function onTouch(listener: () => void): () => void {
+  touched.add(listener)
+  return () => touched.delete(listener)
+}
+
+/**
+ * Once, as the app starts: the first touch or key lets the game sound; hidden,
+ * it sleeps. Every touch after it is listened to as well: a phone can refuse to
+ * wake the sound when the game comes back (from another app, the screen
+ * unlocked: Safari leaves it "interrupted"), and only a touch can then; until
+ * it does, a touch is told it can sound (the music, refused before, tries again).
+ */
 export function listenForUnlock(): void {
   if (listening || typeof window === 'undefined') return
   listening = true
   const unlock = () => {
-    wake()
-    if (ctx?.state === 'running') {
-      window.removeEventListener('pointerdown', unlock, true)
-      window.removeEventListener('keydown', unlock, true)
-    }
+    if (ctx?.state !== 'running') wake()
+    for (const listener of touched) listener()
   }
   window.addEventListener('pointerdown', unlock, true)
   window.addEventListener('keydown', unlock, true)
@@ -97,7 +111,9 @@ export function listenForUnlock(): void {
     if (!ctx) return
     const audio = ctx
     if (document.visibilityState === 'hidden') void audio.suspend()
-    else void audio.resume().then(() => running(audio))
+    else void audio.resume().then(() => running(audio), () => {
+      // refused (a phone, back without a touch): the next touch wakes it
+    })
   })
 }
 

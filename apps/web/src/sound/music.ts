@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import gameTrack from '../assets/music/game.mp3'
 import menuTrack from '../assets/music/menu.mp3'
-import { onAudioReady } from './audio.js'
+import { onAudioReady, onTouch } from './audio.js'
 import { soundPrefs, subscribeSoundPrefs } from './prefs.js'
 
 /*
@@ -87,6 +87,10 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') for (const { element } of players.values()) element.pause()
     else if (current) play(current)
+  })
+  // a phone that refused it (back from another app with no touch yet): a touch starts it again
+  onTouch(() => {
+    if (current && wanted && players.get(wanted)?.element.paused) play(current)
   })
   subscribeSoundPrefs(() => {
     if (!soundPrefs().music) for (const track of players.keys()) stop(track)
