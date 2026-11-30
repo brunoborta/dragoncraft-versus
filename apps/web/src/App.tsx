@@ -220,7 +220,7 @@ function LocalApp({
           view={table.view}
           label={level ? LEVEL_LABEL[level] : ''}
           detail={`Seed ${seed}`}
-          restartLabel="New game"
+          restartLabel="Main menu"
           onRestart={restart}
           playAgain={{ act: playAgain }}
           paused={level === null}
@@ -369,7 +369,7 @@ function OnlineApp({
       view={table.view}
       label="Friend"
       detail={roomId ? `PIN ${roomId}` : ''}
-      restartLabel="New game"
+      restartLabel="Main menu"
       onRestart={() => {
         // the other seat hears it at once: no rematch here, and they are alone
         table.rematch.leave()

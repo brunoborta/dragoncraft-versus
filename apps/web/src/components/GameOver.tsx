@@ -135,9 +135,9 @@ export function GameOver({
   const reason = quitter === null ? null : quitter === view.seat ? 'You gave up' : `${opponentLabel} gave up`
 
   /*
-   * Online, the asking for another game: asked by nobody, Rematch and New game
+   * Online, the asking for another game: asked by nobody, Rematch and Main menu
    * side by side; asked by this side, Rematch says so and waits; asked by the
-   * other side, a yes and a no; the other side gone, New game alone.
+   * other side, a yes and a no; the other side gone, Main menu alone.
    */
   const leaving = (
     <button type="button" className="btn-secondary" onClick={onRestart}>

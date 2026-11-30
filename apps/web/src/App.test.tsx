@@ -523,7 +523,7 @@ describe('App', () => {
       expect(steps).toBeGreaterThan(50)
 
       const random = vi.spyOn(Math, 'random').mockReturnValue(0.123456)
-      fireEvent.click(screen.getByText('New game'))
+      fireEvent.click(screen.getByText('Main menu'))
       random.mockRestore()
 
       expect(atFrontDoor()).toBeDefined()
@@ -733,7 +733,7 @@ describe('App online', () => {
     expect(screen.queryByRole('dialog', { name: 'Final score' })).toBeNull()
   })
 
-  it('online, New game leaves the room for good, and the result can be put away with a tap outside', async () => {
+  it('online, Main menu leaves the room for good, and the result can be put away with a tap outside', async () => {
     const { createGame, toPlayerView } = await import('@dcv/engine')
     const { connect, latest } = fakeConnect()
     render(<App server="ws://test" connect={connect} />)
@@ -752,13 +752,13 @@ describe('App online', () => {
     expect(screen.queryByRole('dialog', { name: 'Final score' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show result' }))
 
-    // the opponent turned the rematch down: New game alone
+    // the opponent turned the rematch down: Main menu alone
     act(() => latest().receive({ type: 'opponentLeft' }))
     expect(screen.getByText('Opponent left the room')).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Rematch' })).toBeNull()
 
     const socket = latest()
-    fireEvent.click(screen.getByRole('button', { name: 'New game' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Main menu' }))
     expect(socket.sent.at(-1)).toEqual({ type: 'leave' })
     expect(atFrontDoor()).toBeDefined()
   })
