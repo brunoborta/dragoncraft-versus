@@ -268,17 +268,19 @@ export function GameScreen({
   const lastFire = useLastFire(presentation.event)
   const glows: Record<string, 'gold'> = {}
   let smoulder: { at: Hex; ability: DragonType } | null = null
-  if (myTurn && pending && 'at' in pending) {
-    if (pending.kind === 'mayFireUp') glows[key(pending.at)] = 'gold'
-    if (pending.kind === 'meat' || pending.kind === 'iron' || pending.kind === 'plant') smoulder = { at: pending.at, ability: pending.kind }
+  // the other side's burns too, once its fire-up has been shown (their pending comes in before the moment that shows it)
+  const fireShown = myTurn || !presentation.remaining.some((queued) => queued.kind === 'fireUp')
+  if (pending && 'at' in pending) {
+    if (myTurn && pending.kind === 'mayFireUp') glows[key(pending.at)] = 'gold'
+    if (fireShown && (pending.kind === 'meat' || pending.kind === 'iron' || pending.kind === 'plant')) smoulder = { at: pending.at, ability: pending.kind }
   }
   // the crystal's from its first draw: the three are still flying in, and nothing offered yet, while it burns
-  if (view.current === view.seat && lastFire && pending && (pending.kind === 'crystalPick' || pending.kind === 'potion')) {
+  if (fireShown && lastFire && pending && (pending.kind === 'crystalPick' || pending.kind === 'potion')) {
     if (lastFire.ability === (pending.kind === 'crystalPick' ? 'crystal' : 'potion')) smoulder = lastFire
   }
   // and once it is no longer wanted it dies down rather than vanishing
   const smouldering = useSmoulder(smoulder)
-  // and the fire is heard burning as long as its ability waits on you
+  // and the fire is heard burning as long as its ability waits, on either side
   useLoopSound('fire-burn', smoulder !== null)
 
   // the board trembles when a token lands (M4): a one-off, driven from the event
