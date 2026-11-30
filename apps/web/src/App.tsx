@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Closed, Connection } from './components/Connection.js'
 import { GameScreen } from './components/GameScreen.js'
 import { LEVEL_LABEL, ModeSetup } from './components/ModeSetup.js'
-import type { Start } from './components/ModeSetup.js'
+import type { Resume, Start } from './components/ModeSetup.js'
 import { RoomLobby } from './components/RoomLobby.js'
 import { findGame, findNearEnd, isDebugEnabled, withCoin, withHeld, withLastToken, withScorable, type Outcome } from './game/debug.js'
 import { useDebugFuse } from './game/useDebugFuse.js'
@@ -50,6 +50,8 @@ export function App({
   // null until chosen: the game does not start, and the machine does not move,
   // before the player has picked who they are playing against
   const [start, setStart] = useState<Start | null>(null)
+  // a game given up before it began opens the menu where it was chosen, on its card
+  const [resume, setResume] = useState<Resume | null>(null)
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(location.hash))
@@ -59,6 +61,7 @@ export function App({
 
   function leave(): void {
     setStart(null)
+    setResume(null)
     if (globalThis.location && location.hash.startsWith('#/room/')) {
       history.replaceState(null, '', location.pathname + location.search)
       setRoute({ kind: 'home' })
@@ -97,6 +100,10 @@ export function App({
           options={start?.kind === 'create' ? start.options : undefined}
           connect={connect}
           onLeave={leave}
+          onBack={() => {
+            leave()
+            setResume(room === null ? 'create' : 'join')
+          }}
         />
       )
     }
@@ -110,6 +117,7 @@ export function App({
       opponentName={start?.kind === 'computer' ? start.opponent : undefined}
       debugging={debugging}
       online={url !== null}
+      resume={resume}
       onStart={setStart}
       onNewGame={() => setStart(null)}
     />
@@ -125,8 +133,10 @@ function LocalApp({
   onStart,
   onNewGame,
   opponentName,
+  resume = null,
 }: {
   opponentName?: string
+  resume?: Resume | null
   seed?: number
   level: Difficulty | null
   /** What the options screen gave; editable during the game, against the machine. */
@@ -231,7 +241,7 @@ function LocalApp({
           opponentAvatar={opponentName === MAPLE ? art.mapleAvatar : undefined}
         />
       ) : null}
-      {level === null ? <ModeSetup online={online} onStart={onStart} /> : null}
+      {level === null ? <ModeSetup online={online} resume={resume} onStart={onStart} /> : null}
       {debugPanel}
     </>
   )
@@ -329,6 +339,7 @@ function OnlineApp({
   options,
   connect,
   onLeave,
+  onBack,
 }: {
   url: string
   room: string | null
@@ -336,6 +347,8 @@ function OnlineApp({
   options?: TableOptions
   connect?: Connect
   onLeave: () => void
+  /** Out of the lobby, one window back. */
+  onBack: () => void
 }) {
   const table = useRemoteTable({ url, room, connect, options })
   const { roomId, status } = table
@@ -355,6 +368,7 @@ function OnlineApp({
         joining={room}
         closed={status.kind === 'closed' ? status.reason : undefined}
         onLeave={onLeave}
+        onBack={onBack}
       />
     )
   }

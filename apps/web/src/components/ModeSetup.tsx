@@ -39,6 +39,9 @@ export { PIN_LENGTH } from './pin.js'
 
 type Step = 'front' | 'mode' | 'computer' | 'friend' | 'join'
 
+/** A game given up before it began (Back out of its lobby): the menu opens on Vs. Player's window, on its card. */
+export type Resume = 'create' | 'join'
+
 const TUTORIAL = frontArt('menu-tutorial')
 const SETTINGS = frontArt('menu-settings')
 
@@ -301,8 +304,18 @@ function Carousel({ cards, start, leaving, depth }: { cards: Choice[]; start?: n
  * The opponent is fixed once chosen: changing it mid-game would let a losing
  * position be walked back by lowering the difficulty.
  */
-export function ModeSetup({ online, onStart }: { online: boolean; onStart: (start: Start) => void }) {
-  const [step, setStep] = useState<Step>('front')
+export function ModeSetup({
+  online,
+  resume = null,
+  onStart,
+}: {
+  online: boolean
+  resume?: Resume | null
+  onStart: (start: Start) => void
+}) {
+  const [step, setStep] = useState<Step>(resume ? 'friend' : 'front')
+  // the card last picked in each window: Back comes into it with that card in front
+  const [picked, setPicked] = useState<Partial<Record<CardStep, string>>>(() => (resume ? { mode: 'player', friend: resume } : {}))
   const [settingsOpen, setSettingsOpen] = useState(false)
   const loaded = useLoaded()
   const still = useReducedMotion()
@@ -416,6 +429,24 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
     },
   }
 
+  // each window's cards, remembering which was picked, and opening on it
+  const windows = (Object.keys(choices) as CardStep[]).reduce(
+    (all, name) => {
+      const entry = choices[name]
+      const cards = entry.cards.map((card) => ({
+        ...card,
+        pick: () => {
+          setPicked((current) => ({ ...current, [name]: card.key }))
+          card.pick()
+        },
+      }))
+      const last = cards.findIndex((card) => card.key === picked[name] && !card.disabled)
+      all[name] = { ...entry, cards, start: last >= 0 ? last : entry.start }
+      return all
+    },
+    {} as typeof choices,
+  )
+
   function submitPin(event: FormEvent): void {
     event.preventDefault()
     if (pin.length !== PIN_LENGTH) return
@@ -447,19 +478,19 @@ export function ModeSetup({ online, onStart }: { online: boolean; onStart: (star
       {isCardStep(step) ? (
         <MenuWindow
           label="Choose your opponent"
-          title={choices[step].title}
-          note={choices[step].note}
+          title={windows[step].title}
+          note={windows[step].note}
           stage={step}
           onBack={() => {
             playSound('click')
-            go(choices[step].back)
+            go(windows[step].back)
           }}
           leaving={leaving}
           closing={closing}
           // the sparks the cards throw as they are dealt: a fresh hand, fresh sparks
           after={still ? null : <CardSparks key={`sparks-${step}`} deal={step} />}
         >
-          <Carousel cards={choices[step].cards} start={choices[step].start} leaving={leaving} depth={step === LAST ? null : DEPTH[step]} />
+          <Carousel key={step} cards={windows[step].cards} start={windows[step].start} leaving={leaving} depth={step === LAST ? null : DEPTH[step]} />
         </MenuWindow>
       ) : null}
       {step === 'join' ? (

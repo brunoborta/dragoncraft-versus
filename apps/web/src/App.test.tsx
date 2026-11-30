@@ -584,6 +584,39 @@ describe('App online', () => {
     expect(atFrontDoor()).toBeDefined()
   })
 
+  /** The card in front of the window open now. */
+  function inFront(): string | null {
+    return document.querySelector('button[aria-current="true"]')?.textContent ?? null
+  }
+
+  it('goes back one window at a time, each opening on the card picked in it', () => {
+    render(<App seed={2} server="ws://test" />)
+    choose('Vs. Player')
+    pick('Join')
+    expect(screen.getByLabelText('Game PIN')).toBeDefined()
+    fireEvent.click(screen.getByLabelText('Back'))
+    expect(screen.getByText('Create')).toBeDefined()
+    expect(inFront()).toContain('Join')
+    fireEvent.click(screen.getByLabelText('Back'))
+    expect(inFront()).toContain('Vs. Player')
+  })
+
+  it('backs out of a created game to the window it was created from, Create in front', () => {
+    const { connect, latest } = fakeConnect()
+    render(<App seed={2} server="ws://test" connect={connect} />)
+    choose('Vs. Player')
+    pick('Create')
+    act(() => latest().onopen?.())
+    act(() => latest().receive({ type: 'seated', room: '042137', seat: 0, token: 't', role: 'player', options: DEFAULT_TABLE_OPTIONS }))
+    act(() => latest().receive({ type: 'waiting' }))
+    fireEvent.click(screen.getByLabelText('Cancel'))
+    expect(screen.getByText('Join')).toBeDefined()
+    expect(inFront()).toContain('Create')
+    // and from there, the modes, Vs. Player in front
+    fireEvent.click(screen.getByLabelText('Back'))
+    expect(inFront()).toContain('Vs. Player')
+  })
+
   it('cannot pick a player when the site was built without a server', () => {
     render(<App seed={2} server={null} />)
     fireEvent.click(atFrontDoor())

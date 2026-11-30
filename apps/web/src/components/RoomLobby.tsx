@@ -20,6 +20,7 @@ export function RoomLobby({
   joining = null,
   closed,
   onLeave,
+  onBack = onLeave,
 }: {
   /** The room's PIN, once there is one. */
   pin: string | null
@@ -27,7 +28,10 @@ export function RoomLobby({
   joining?: string | null
   /** Why the game closed before it began. */
   closed?: string
+  /** To the main menu. */
   onLeave: () => void
+  /** One window back, to the one the game was opened or joined from; the main menu if not given. */
+  onBack?: () => void
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -53,7 +57,7 @@ export function RoomLobby({
         label={label}
         title={joining === null ? 'Create game' : 'Join game'}
         stage="portal"
-        onBack={onLeave}
+        onBack={told ? onLeave : onBack}
         backLabel={told ? 'Back to menu' : 'Cancel'}
         settled={joining !== null}
       >
