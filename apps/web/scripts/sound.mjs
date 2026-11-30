@@ -160,6 +160,8 @@ writeFileSync(join(OUT, 'steps.json'), JSON.stringify(STEPS, null, 2) + '\n')
  *    it goes back into its own soft opening.
  */
 const MUSIC_LEVEL = -16 // LUFS
+// a gentle compressor, slow to act: the music's swells come down, its quiet stays as it was
+const MUSIC_EVEN = 'acompressor=threshold=-26dB:ratio=3:attack=80:release=1200:knee=6'
 const MUSIC_OUT = join(root, 'apps/web/src/assets/music')
 /*
  * Each track: its file, the part kept (start and end, in seconds of the
@@ -181,11 +183,13 @@ function duration(file) {
   return Number(run.stdout.trim())
 }
 
-/** The part of a track kept, faded at its end, the silence before it cut. */
+/** The part of a track kept, faded at its end, evened out, the silence before it cut. */
 function musicFilters(file, { start = 0, end = null, fade = 0 }) {
   const length = (end ?? duration(file)) - start
   const filters = [`atrim=start=${start}${end == null ? '' : `:end=${end}`}`, 'asetpts=PTS-STARTPTS']
   if (fade > 0) filters.push(`afade=t=out:st=${Math.max(0, length - fade).toFixed(3)}:d=${fade}`)
+  // evened out: its loud swells brought down towards the rest, so it lies under the table's sounds as a steady bed
+  filters.push(MUSIC_EVEN)
   filters.push(TRIM_START)
   return filters.join(',')
 }

@@ -22,10 +22,13 @@ import { soundPrefs, subscribeSoundPrefs } from './prefs.js'
  */
 export type Track = 'menu' | 'game'
 
+/** How loud the music plays, the same for both tracks: low and steady, under the sounds of the table. */
+export const MUSIC_VOLUME = 0.18
+
 const TRACKS: Record<Track, { url: string; volume: number }> = {
-  // both tracks come out of scripts/sound.mjs at the same loudness
-  menu: { url: menuTrack, volume: 0.52 },
-  game: { url: gameTrack, volume: 0.52 },
+  // both come out of scripts/sound.mjs at one loudness, evened out: here a bed under the table's sounds
+  menu: { url: menuTrack, volume: MUSIC_VOLUME },
+  game: { url: gameTrack, volume: MUSIC_VOLUME },
 }
 const FADE_IN = 1.5
 const FADE_OUT = 0.8
