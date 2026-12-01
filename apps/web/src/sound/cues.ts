@@ -5,6 +5,7 @@ import { landingDelay } from '../components/Moments.js'
 import { HOLD } from '../game/presentation.js'
 import type { PresentationEvent } from '../game/presentation.js'
 import { playSound } from './audio.js'
+import { STEPS } from './samples.js'
 import type { SoundName } from './voices.js'
 
 /**
@@ -42,17 +43,39 @@ export function soundFor(event: PresentationEvent, seat: Seat): { name: SoundNam
   }
 }
 
+/** A turn's cards scored so far: whose turn, and how many before the one now. */
+export type ScoreRun = { seat: Seat; scored: number }
+
+/**
+ * The cards scored in a turn climb: each one a step higher than the one before
+ * (by the sound's step in steps.json, set in the playground), from the turn's
+ * first. A turn ending, or the other side's moment, starts it over.
+ */
+export function nextScoreRun(run: ScoreRun | null, event: PresentationEvent): ScoreRun | null {
+  if (event.undo) return run
+  if (event.kind === 'endTurn' || (run && run.seat !== event.seat)) run = null
+  if (event.kind !== 'score') return run
+  return { seat: event.seat, scored: run ? run.scored + 1 : 0 }
+}
+
+/** How far a scored card is raised, in semitones: a semitone a card unless the playground set otherwise. */
+export function scorePitch(name: SoundName, run: ScoreRun): number {
+  return run.scored * (STEPS[name] || 1)
+}
+
 // when each of a coin's two cards is heard, after the coin's own moment is mostly over
 const CARDS_IN = [0, 320]
 
 /** The table's sounds: each moment once, as it starts playing on screen. */
 export function useTableSounds(event: PresentationEvent | null, seat: Seat): void {
   const heard = useRef<number | null>(null)
+  const run = useRef<ScoreRun | null>(null)
   useEffect(() => {
     if (!event || heard.current === event.seq) return
     heard.current = event.seq
+    run.current = nextScoreRun(run.current, event)
     const cue = soundFor(event, seat)
-    if (cue) playSound(cue.name, cue.delay)
+    if (cue) playSound(cue.name, cue.delay, event.kind === 'score' && run.current ? scorePitch(cue.name, run.current) : 0)
     // the two cards the other side's coin buys, one at a time, as the coin goes (yours are heard as your hand deals them in: Hand)
     if (event.kind === 'coin' && !event.undo && event.seat !== seat) for (const at of CARDS_IN) playSound('card', HOLD.coin * 0.8 + at)
   }, [event, seat])

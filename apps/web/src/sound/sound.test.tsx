@@ -4,11 +4,30 @@ import { SettingsDialog } from '../components/SettingsDialog.js'
 import { DEFAULT_GAME_OPTIONS } from '../game/settings.js'
 import type { PresentationEvent } from '../game/presentation.js'
 import { landingDelay } from '../components/Moments.js'
-import { soundFor } from './cues.js'
+import { nextScoreRun, soundFor } from './cues.js'
+import type { ScoreRun } from './cues.js'
 import { reloadSoundPrefs, soundPrefs } from './prefs.js'
 
 const event = (over: Partial<PresentationEvent> & Pick<PresentationEvent, 'kind'>, seat: 0 | 1 = 0) =>
   ({ seat, entry: {} as PresentationEvent['entry'], seq: 1, board: {}, ...over }) as PresentationEvent
+
+describe('the cards scored in a turn', () => {
+  const score = (seat: 0 | 1 = 0) => event({ kind: 'score', cardId: 'x', card: null, hexes: [] }, seat)
+  const through = (...events: PresentationEvent[]) =>
+    events.reduce<ScoreRun | null>((run, next) => nextScoreRun(run, next), null)
+
+  it('count up through a turn, each a step higher than the last', () => {
+    expect(through(score())).toEqual({ seat: 0, scored: 0 })
+    expect(through(score(), score(), score())).toEqual({ seat: 0, scored: 2 })
+    // what else the turn does between them does not start it over
+    expect(through(score(), event({ kind: 'coin' }), score())).toEqual({ seat: 0, scored: 1 })
+  })
+
+  it('start over on a new turn, and for the other side', () => {
+    expect(through(score(), score(), event({ kind: 'endTurn' }), score(1))).toEqual({ seat: 1, scored: 0 })
+    expect(through(score(), score(1))).toEqual({ seat: 1, scored: 0 })
+  })
+})
 
 describe('what the table sounds like', () => {
   it('a placement lands with its token, a clack when it goes on a stack', () => {

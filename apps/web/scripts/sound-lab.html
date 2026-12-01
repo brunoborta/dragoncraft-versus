@@ -87,6 +87,9 @@ const MASTER = 0.7
 const MUSIC_VOLUME = 0.18 // src/sound/music.ts
 const SILENCE = 10 ** (-50 / 20)
 
+// the pitch step of a sound heard once per card scored in a turn, rather than once per menu deeper
+// (the game's gap between two scored cards: HOLD.score, the other side's at THEIRS)
+const CARD_STEPS = { steps: { label: 'tom por carta', title: 'quanto o tom sobe a cada carta pontuada no mesmo turno, em semitons (sem nada: 1)', button: '▶ cartas', every: 1400 } }
 const SLOTS = [
   ['Tabuleiro', [
     ['draw', 'Tirar ficha do saco'],
@@ -119,8 +122,8 @@ const SLOTS = [
     ['burst', 'Pavio estourou'],
   ]],
   ['Placar e fim', [
-    ['score', 'Ponto seu'],
-    ['scoreTheirs', 'Ponto do outro'],
+    ['score', 'Ponto seu', 'cada carta pontuada no mesmo turno um passo mais aguda', CARD_STEPS],
+    ['scoreTheirs', 'Ponto do outro', 'cada carta pontuada no mesmo turno um passo mais aguda', CARD_STEPS],
     ['win', 'Vitória'],
     ['lose', 'Derrota'],
   ]],
@@ -141,7 +144,8 @@ const SCENES = {
   'Fire up': [[0, 'fire'], [250, 'fire-burn', 'loop', 4200], [1800, 'select'], [2800, 'place'], [3800, 'stack'], [4600, 'turn']],
   // a whole turn's fuse, 30s: hissing all through, the heartbeat from 10s left, the burst at 0
   'Pavio': [[0, 'fuse-burn', 'loop', 30000], [20000, 'fuse', 'loop', 30000], [30000, 'burst']],
-  'Ponto': [[0, 'place'], [500, 'score'], [2000, 'place'], [2500, 'scoreTheirs']],
+  // three cards scored in one turn, each a step higher; then the other side's two, faster
+  'Ponto': [[0, 'place'], [500, 'score'], [1900, 'score', 'step', 1], [3300, 'score', 'step', 2], [4800, 'place'], [5300, 'scoreTheirs'], [6420, 'scoreTheirs', 'step', 1]],
   // the menus going deeper: see climb
   'Menu': null,
 }
@@ -224,6 +228,11 @@ function slot(name) {
 }
 
 /** One take of a slot, levelled as sound.mjs would make it. Returns a stop function. */
+/** A sound's pitch step, in semitones, as the game takes it: the menu's cards and a scored card climb a semitone when none is set. */
+function stepOf(name) {
+  return slot(name).step || (name === 'menu-cards' || INFO[name].steps ? 1 : 0)
+}
+
 async function playTake(name, take, { at = 0, loop = false, until = null, step = 0 } = {}) {
   const { buffer, start, end } = await takeBuffer(name, take)
   const { from, to, loud } = measure(buffer, start, end)
@@ -241,7 +250,7 @@ async function playTake(name, take, { at = 0, loop = false, until = null, step =
   const source = ctx.createBufferSource()
   source.buffer = buffer
   // the pitch raised by steps, as the game would: a little each time
-  source.detune.value = step * (slot(name).step ?? 0) * 100
+  source.detune.value = step * stepOf(name) * 100
   source.connect(gain).connect(limit).connect(fade).connect(out)
   const when = ctx.currentTime + at / 1000
   if (loop) {
@@ -551,11 +560,14 @@ function drawSlot(name) {
   tempo.oninput = () => { data.tempo = Number(tempo.value); speed.textContent = data.tempo.toFixed(2) + 'x'; changed() }
   tempo.onchange = () => playSlot(name, { until: info.loop ? 3000 : null })
   tempo.ondblclick = () => { tempo.value = 1; tempo.oninput() }
-  const rise = el('output', { textContent: '+' + (data.step ?? 0).toFixed(2) + 'st' })
-  const step = el('input', { type: 'range', min: 0, max: 3, step: 0.25, value: data.step ?? 0, title: 'quanto o tom sobe a cada menu mais fundo, em semitons' })
+  const rise = el('output', { textContent: '+' + stepOf(name).toFixed(2) + 'st' })
+  // a sound the game climbs a semitone when nothing is set cannot be set to none: 0 would read as that semitone
+  const climbs = name === 'menu-cards' || Boolean(info.steps)
+  const steps = info.steps ?? { label: 'tom por menu', title: 'quanto o tom sobe a cada menu mais fundo, em semitons', button: '▶ menus' }
+  const step = el('input', { type: 'range', min: climbs ? 0.25 : 0, max: 3, step: 0.25, value: stepOf(name), title: steps.title })
   step.oninput = () => { data.step = Number(step.value); rise.textContent = '+' + data.step.toFixed(2) + 'st'; changed() }
   step.onchange = () => climb(name)
-  step.ondblclick = () => { step.value = 0; step.oninput() }
+  step.ondblclick = () => { step.value = climbs ? 1 : 0; step.oninput() }
   const card = el('div', { className: 'slot' + (info.fresh ? ' new' : '') + (active === name ? ' active' : '') },
     el('div', { className: 'slot-head' },
       el('div', { className: 'title' }, el('b', { textContent: info.label }), el('code', { textContent: name + (info.loop ? ' · loop' : '') })),
@@ -564,7 +576,7 @@ function drawSlot(name) {
     info.hint ? el('div', { className: 'hint', textContent: info.hint }) : null,
     el('div', { className: 'trim' }, 'volume', range, value),
     el('div', { className: 'trim' }, 'velocidade', tempo, speed),
-    el('div', { className: 'trim' }, 'tom por menu', step, rise, el('button', { textContent: '▶ menus', title: 'o som inteiro em 3 menus, um dentro do outro: cada um um passo mais agudo', onclick: () => climb(name) })),
+    el('div', { className: 'trim' }, steps.label, step, rise, el('button', { textContent: steps.button, title: 'o som 3 vezes seguidas, cada uma um passo mais aguda', onclick: () => climb(name) })),
   )
   card.onclick = () => {
     active = name
@@ -699,11 +711,14 @@ async function climb(name, { clicks = false } = {}) {
     const { buffer, start, end } = await takeBuffer(name, take)
     const { from, to } = measure(buffer, start, end)
     playTake(name, take, { at, step: level })
-    // raised, it plays a little faster too: the next menu waits for this one's end, and a breath
-    at += ((to - from) / 2 ** ((level * (slot(name).step ?? 0)) / 12)) * 1000 + 900
+    // as the game spaces them (a card scored every so often); else, raised, it plays a little faster too:
+    // the next menu waits for this one's end, and a breath
+    const every = INFO[name].steps?.every
+    at += every ?? ((to - from) / 2 ** ((level * stepOf(name)) / 12)) * 1000 + 900
   }
   if (clicks) playSlot('play', { at })
-  status(`${INFO[name].label}: 3 menus, cada um +${(slot(name).step ?? 0).toFixed(2)} semitom acima do anterior`)
+  const unit = INFO[name].steps ? 'cartas' : 'menus'
+  status(`${INFO[name].label}: 3 ${unit}, cada um +${stepOf(name).toFixed(2)} semitom acima do anterior`)
 }
 
 /** Where each hit in a file begins and ends: a rise out of quiet, until the next one or its tail dies. */
