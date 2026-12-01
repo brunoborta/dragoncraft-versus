@@ -10,6 +10,17 @@ import bg from '../assets/art/bg-game.webp'
 import bgOverlay from '../assets/art/bg-overlay.webp'
 import coin from '../assets/art/coin.webp'
 import puff from '../assets/art/dust-puff.webp'
+import gameOverBadge from '../assets/art/gameover-badge.webp'
+import gameOverGold from '../assets/art/gameover-button-gold.webp'
+import gameOverParchment from '../assets/art/gameover-button-parchment.webp'
+import gameOverCard from '../assets/art/gameover-card.webp'
+import gameOverFill from '../assets/art/gameover-frame-fill.webp'
+import gameOverFrame from '../assets/art/gameover-frame.webp'
+import gameOverCloth from '../assets/art/gameover-ring-cloth.webp'
+import gameOverRing from '../assets/art/gameover-ring.webp'
+import gameOverStar from '../assets/art/gameover-star.webp'
+import gameOverWorth2 from '../assets/art/gameover-worth-2.webp'
+import gameOverWorth3 from '../assets/art/gameover-worth-3.webp'
 import parchment from '../assets/art/tex-parchment.webp'
 import stone from '../assets/art/tex-stone.webp'
 import type { ArtSet } from './ArtContext.js'
@@ -50,4 +61,15 @@ export const CHOSEN_ART: ArtSet = {
   parchment,
   coin,
   puff,
+  gameOver: {
+    frame: gameOverFrame,
+    fill: gameOverFill,
+    ring: gameOverRing,
+    cloth: gameOverCloth,
+    badge: gameOverBadge,
+    button: { gold: gameOverGold, parchment: gameOverParchment },
+    card: gameOverCard,
+    star: gameOverStar,
+    worth: { 2: gameOverWorth2, 3: gameOverWorth3 },
+  },
 }

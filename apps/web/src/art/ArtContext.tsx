@@ -25,6 +25,28 @@ export type ArtSet = {
   coin: string
   /** Gold dust kicked up where a token lands. */
   puff: string
+  /** The end screen's pieces (designs/art/win-lose/). */
+  gameOver: GameOverArt
+}
+
+export type GameOverArt = {
+  /** The frame, its title ribbon and close button painted on, its window clear. */
+  frame: string
+  /** Opaque where the frame's window is, for the result's colour to be painted through. */
+  fill: string
+  /** The ring a dragon is shown in, with the ribbon its name is written on. */
+  ring: string
+  /** Opaque where that ribbon's cloth is, for the side's colour. */
+  cloth: string
+  /** The capsule the total sits in. */
+  badge: string
+  button: { gold: string; parchment: string }
+  /** A blank card, fanned to show how many were scored. */
+  card: string
+  /** The star the total is counted in. */
+  star: string
+  /** What a card was worth, as a tile of that many stars. */
+  worth: Record<2 | 3, string>
 }
 
 const ArtContext = createContext<ArtSet>(CHOSEN_ART)

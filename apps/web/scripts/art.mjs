@@ -240,6 +240,87 @@ function seamless({ data, width, height }) {
   return { data: result, width, height }
 }
 
+/**
+ * The end screen's pieces came with their windows painted flat magenta: this
+ * clears every magenta pixel, and the rim where the paint fades into it, and
+ * takes the magenta back out of that rim's colour so no pink fringe is left.
+ * `fill`, when set, gives a second image: opaque wherever the magenta was
+ * enclosed by the piece rather than reached from its border — the window, for
+ * the stylesheet to paint behind it.
+ */
+function keyMagenta({ data, width, height }, { fill = false } = {}) {
+  const n = width * height
+  // how magenta a pixel is: 0 for none, 1 for the paint itself
+  const amount = new Float32Array(n)
+  for (let p = 0; p < n; p++) {
+    const i = p * 4
+    const r = data[i]
+    const g = data[i + 1]
+    const b = data[i + 2]
+    const m = Math.min(r, b) - g
+    amount[p] = data[i + 3] === 0 ? 0 : Math.min(1, Math.max(0, (m - 60) / 110))
+  }
+  const result = Buffer.from(data)
+  for (let p = 0; p < n; p++) {
+    const i = p * 4
+    const a = amount[p]
+    if (a >= 0.98) {
+      result[i + 3] = 0
+      continue
+    }
+    if (a > 0) {
+      result[i + 3] = Math.round(data[i + 3] * (1 - a))
+    }
+    // anything near the paint: blue and red above green are magenta's, not gold's
+    const x = p % width
+    const y = (p - x) / width
+    let near = a > 0
+    for (let d = 1; d <= 3 && !near; d++) {
+      if ((x >= d && amount[p - d] > 0.5) || (x < width - d && amount[p + d] > 0.5) || (y >= d && amount[p - d * width] > 0.5) || (y < height - d && amount[p + d * width] > 0.5)) near = true
+    }
+    if (near) {
+      const g = result[i + 1]
+      if (result[i + 2] > g) result[i + 2] = g
+      if (result[i] > g + 90) result[i] = g + 90
+    }
+  }
+  if (!fill) return { image: { data: result, width, height } }
+  // the outside: flooded in from the border through magenta (or nothing)
+  const outside = new Uint8Array(n)
+  const queue = new Int32Array(n)
+  let head = 0
+  let tail = 0
+  const clear = (p) => amount[p] > 0.3 || data[p * 4 + 3] === 0
+  const seed = (p) => {
+    if (!outside[p] && clear(p)) {
+      outside[p] = 1
+      queue[tail++] = p
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    seed(x)
+    seed((height - 1) * width + x)
+  }
+  for (let y = 0; y < height; y++) {
+    seed(y * width)
+    seed(y * width + width - 1)
+  }
+  while (head < tail) {
+    const p = queue[head++]
+    const x = p % width
+    if (x > 0) seed(p - 1)
+    if (x < width - 1) seed(p + 1)
+    if (p >= width) seed(p - width)
+    if (p < n - width) seed(p + width)
+  }
+  const mask = Buffer.alloc(n * 4)
+  for (let p = 0; p < n; p++) {
+    mask[p * 4] = mask[p * 4 + 1] = mask[p * 4 + 2] = 255
+    mask[p * 4 + 3] = outside[p] ? 0 : 255
+  }
+  return { image: { data: result, width, height }, fill: { data: mask, width, height } }
+}
+
 function circleMask(size) {
   const r = size / 2
   return Buffer.from(
@@ -660,6 +741,92 @@ const ASSETS = {
     )
     const cut = await fromRaw({ data: mask, width, height }).extract(box).png().toBuffer()
     await twice(sharp(cut).resize({ width: 240 }), 'portal-hole')
+  },
+
+  async gameOver() {
+    // The end screen (designs/art/win-lose/, after win-lose-screen.png): its frame, the ring a
+    // dragon is shown in, the capsule for the total, two buttons and a card. Windows came painted
+    // magenta, the rest on light grey.
+    const dir = (name) => join(SRC, 'win-lose', `${name}.png`)
+    const save = (image, name, width, quality = 84) =>
+      fromRaw(image).resize({ width }).webp({ quality, alphaQuality: 90 }).toFile(out(name)).then(() => report(name))
+
+    // the frame, kept on its whole 1024 x 1536 canvas: it is laid out on the mock-up's own grid.
+    // Its window (and the close button's) comes out as a mask the stylesheet paints the result's colour through
+    const frame = keyMagenta(await raw(dir('frame')), { fill: true })
+    await save(frame.image, 'gameover-frame', 1024, 82)
+    await save(frame.fill, 'gameover-frame-fill', 512, 60)
+
+    // the trimmed pieces: grey cut away, then the magenta window
+    const piece = async (name) => {
+      const cut = keyMagenta(cutOut(await raw(dir(name)))).image
+      const trimmed = await fromRaw(cut).trim({ threshold: 1 }).raw().toBuffer({ resolveWithObject: true })
+      return { data: trimmed.data, width: trimmed.info.width, height: trimmed.info.height }
+    }
+
+    // the ring and its name ribbon: the dragon shows through the hole, and the ribbon's grey
+    // cloth comes out as a mask too, for each side's colour to be laid on it
+    const ring = await piece('dragon-ribbon')
+    {
+      const { data, width, height } = ring
+      const cloth = Buffer.alloc(data.length)
+      let top = height
+      let bottom = 0
+      let left = width
+      let right = 0
+      for (let p = 0; p < width * height; p++) {
+        const i = p * 4
+        const x = p % width
+        const y = (p - x) / width
+        const chroma = Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])
+        cloth[i] = cloth[i + 1] = cloth[i + 2] = 255
+        cloth[i + 3] = data[i + 3] > 200 && chroma < 26 && y > height * 0.55 ? 255 : 0
+        // the hole: clear inside the ring's top part
+        if (data[i + 3] === 0 && y < height * 0.7 && x > width * 0.1 && x < width * 0.9) {
+          top = Math.min(top, y)
+          bottom = Math.max(bottom, y)
+          left = Math.min(left, x)
+          right = Math.max(right, x)
+        }
+      }
+      console.log(`  ring ${width}x${height}: hole x ${left}-${right}, y ${top}-${bottom}`)
+      await save(ring, 'gameover-ring', 360)
+      await save({ data: cloth, width, height }, 'gameover-ring-cloth', 360, 60)
+    }
+
+    await save(await piece('reputation-badge'), 'gameover-badge', 480)
+    await save(await piece('button-gold'), 'gameover-button-gold', 520)
+    await save(await piece('button-return'), 'gameover-button-parchment', 520)
+    await save(await piece('card'), 'gameover-card', 120)
+
+    // the star the total is counted in, alone on magenta
+    {
+      const star = keyMagenta(await raw(src('star'))).image
+      const trimmed = await fromRaw(star).trim({ threshold: 1 }).png().toBuffer()
+      await sharp(trimmed).resize({ width: 160 }).webp({ quality: 86, alphaQuality: 90 }).toFile(out('gameover-star'))
+      report('gameover-star')
+    }
+
+    // what a card was worth, two stars or three on a gold tile: drawn on a light checker, the
+    // tile's inside magenta. The inside becomes dark glass, so the panel's colour shows through it
+    for (const worth of [2, 3]) {
+      const name = `gameover-worth-${worth}`
+      const cut = cutOut(await raw(dir(`star${worth}`)))
+      const { image, fill } = keyMagenta(cut, { fill: true })
+      const { data } = image
+      for (let p = 0; p < data.length; p += 4) {
+        if (!fill.data[p + 3]) continue
+        // over the glass: rgba(0, 0, 0, 0.42)
+        const a = data[p + 3] / 255
+        const glass = 0.42 * (1 - a)
+        const total = a + glass
+        for (let c = 0; c < 3; c++) data[p + c] = Math.round((data[p + c] * a) / total)
+        data[p + 3] = Math.round(total * 255)
+      }
+      const trimmed = await fromRaw(image).trim({ threshold: 1 }).png().toBuffer()
+      await sharp(trimmed).resize({ width: 140 }).webp({ quality: 86, alphaQuality: 90 }).toFile(out(name))
+      report(name)
+    }
   },
 
   async textures() {
