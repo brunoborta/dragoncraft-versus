@@ -24,12 +24,14 @@ function finished(scoredA: string[], scoredB: string[], coinsA = 0, coinsB = 0):
   }, 0)
 }
 
+/** Both final totals, yours first. */
+const totals = () => [...document.querySelectorAll('.final-score dd')].map((total) => total.textContent)
+
 describe('GameOver', () => {
   it('announces the winner and both totals', () => {
     render(<GameOver opponentLabel="Machine" restartLabel="New game" view={finished(['tri-bread'], [])} onRestart={() => {}} />)
     expect(screen.getByText('You win')).toBeDefined()
-    expect(screen.getByText('3')).toBeDefined()
-    expect(screen.getByText('0')).toBeDefined()
+    expect(totals()).toEqual(['3', '0'])
   })
 
   it('announces a loss', () => {
@@ -82,12 +84,42 @@ describe('GameOver', () => {
       <GameOver opponentLabel="Machine" restartLabel="New game" view={finished(['tri-bread'], [], 2, 1)} onRestart={() => {}} />,
     )
     // tri-bread banks 3; 2 coins kept make 5 against 0 + 1
-    expect(screen.getByText('5')).toBeDefined()
-    expect(screen.getByText('1')).toBeDefined()
-    expect(screen.getByText('3 cards')).toBeDefined()
-    expect(screen.getByText('+2')).toBeDefined()
-    expect(screen.getByText('0 cards')).toBeDefined()
-    expect(screen.getByText('+1')).toBeDefined()
+    expect(totals()).toEqual(['5', '1'])
+    expect(screen.getByRole('img', { name: '2 coins kept' })).toBeDefined()
+    expect(screen.getByRole('img', { name: '1 coin kept' })).toBeDefined()
+  })
+
+  it('a row for each worth, scored or not, with what it added', () => {
+    const two = DECK.filter((c) => c.reputation === 2)[0].id
+    const threes = DECK.filter((c) => c.reputation === 3).slice(0, 2).map((c) => c.id)
+    render(
+      <GameOver
+        opponentLabel="Machine"
+        restartLabel="Main menu"
+        view={finished([two, ...threes], [])}
+        onRestart={() => {}}
+      />,
+    )
+    const you = document.querySelector('.final-score[data-side="you"]') as HTMLElement
+    const rows = [...you.querySelectorAll('.final-row')].map((row) => [row.getAttribute('aria-label'), row.querySelector('.final-sum')?.textContent])
+    expect(rows).toEqual([
+      ['1 card worth 2', '+02'],
+      ['2 cards worth 3', '+06'],
+      ['0 coins kept', '+00'],
+    ])
+    // as many cards in the fan as were scored; none, a dashed outline
+    expect(you.querySelectorAll('.final-fan')[1].querySelectorAll('img')).toHaveLength(2)
+    const them = document.querySelector('.final-score[data-side="opponent"]') as HTMLElement
+    expect(them.querySelectorAll('.final-fan')[0].querySelectorAll('.final-card-slot')).toHaveLength(1)
+  })
+
+  it('shows the coins kept as coins, and a dashed slot for each spent', () => {
+    render(<GameOver opponentLabel="Machine" restartLabel="New game" view={finished([], [], 1, 0)} onRestart={() => {}} />)
+    const purses = [...document.querySelectorAll('.final-purse')]
+    expect(purses.map((purse) => [purse.querySelectorAll('.final-coin').length, purse.querySelectorAll('.final-coin-slot').length])).toEqual([
+      [1, 2],
+      [0, 3],
+    ])
   })
 })
 

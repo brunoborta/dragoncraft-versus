@@ -1,12 +1,12 @@
-import { bankedReputation, forfeitedBy, winnerOfView } from '@dcv/engine'
+import { STARTING_COINS, bankedReputation, forfeitedBy, winnerOfView } from '@dcv/engine'
 import type { PlayerView } from '@dcv/engine'
 import type { Scorable } from '@dcv/engine'
 import { motion } from 'motion/react'
+import { useId } from 'react'
 import { useArt } from '../art/ArtContext.js'
 import type { GameResult as Result } from '../art/ArtContext.js'
 import { useCountUp } from '../game/useCountUp.js'
 import { useReducedMotion } from '../motion.js'
-import { Avatar } from './Avatar.js'
 import { CheckIcon, CoinIcon, CrossIcon } from './icons.js'
 
 const HEADLINE: Record<Result, string> = { win: 'You win', lose: 'You lose', draw: 'Shared victory' }
@@ -85,15 +85,139 @@ function FinalTotal({ player, delay }: { player: Scorable; delay: number }) {
   return <dd>{cards + coins}</dd>
 }
 
-/** Where the total came from: the cards, and the coins kept to the end. */
-function Breakdown({ player }: { player: Scorable }) {
-  return (
-    <p className="final-breakdown">
-      <span>{bankedReputation(player)} cards</span>
-      <span className="final-coins">
-        <CoinIcon className="final-coin" /> +{player.coins}
+/** What a card can be worth: every row of the table is one of these, scored or not. */
+export const WORTHS = [2, 3] as const
+
+/** How many of the cards scored were worth `worth`. */
+export function scoredWorth(scored: Scorable['scored'], worth: number): number {
+  return scored.filter((card) => card.reputation === worth).length
+}
+
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
+
+/** The most cards drawn in a fan: past it the count says the rest. */
+const FAN_MAX = 5
+
+/** How a card lies in a fan of `shown`: the `i`th, from left to right. */
+const fanned = (i: number, shown: number) => {
+  const turn = shown === 1 ? 0 : (i / (shown - 1) - 0.5) * 2
+  return { transform: `translateX(${turn * 0.5 * shown}cqw) rotate(${turn * (10 + 3 * shown)}deg)` }
+}
+
+/** A fan of as many cards as were scored, up to five; none, a dashed outline where one would be. */
+function Fan({ count }: { count: number }) {
+  const card = useArt().gameOver.card
+  const shown = Math.min(count, FAN_MAX)
+  if (!shown) {
+    return (
+      <span className="final-fan" data-empty aria-hidden="true">
+        <span className="final-card-slot" />
       </span>
-    </p>
+    )
+  }
+  return (
+    <span className="final-fan" aria-hidden="true">
+      {Array.from({ length: shown }, (_, i) => (
+        <img key={i} src={card} alt="" draggable={false} style={fanned(i, shown)} />
+      ))}
+    </span>
+  )
+}
+
+/** The coins kept, as coins, the way the purse shows them in the game: a dashed slot for each one spent. */
+function Purse({ coins }: { coins: number }) {
+  const slots = Math.max(STARTING_COINS, coins)
+  return (
+    <span className="final-purse" data-crowded={slots > STARTING_COINS || undefined} aria-hidden="true">
+      {Array.from({ length: slots }, (_, i) =>
+        i < coins ? <CoinIcon key={i} className="final-coin" /> : <span key={i} className="final-coin-slot" />,
+      )}
+    </span>
+  )
+}
+
+/** What a row added, always two digits, so every number sits the same in its stone. */
+const added = (points: number) => `+${String(points).padStart(2, '0')}`
+
+/**
+ * Where a total came from, a row each: the cards worth 2, the cards worth 3,
+ * the coins kept to the end, each with what it added.
+ */
+function Breakdown({ player }: { player: Scorable }) {
+  const art = useArt().gameOver
+  return (
+    <div className="final-table">
+      {WORTHS.map((worth) => {
+        const count = scoredWorth(player.scored, worth)
+        return (
+          <div key={worth} className="final-row" role="img" aria-label={`${plural(count, 'card')} worth ${worth}`}>
+            <img className="final-worth" src={art.worth[worth]} alt="" draggable={false} />
+            <Fan count={count} />
+            <span className="final-what">{plural(count, 'card')}</span>
+            <span className="final-sum">{added(count * worth)}</span>
+          </div>
+        )
+      })}
+      <div className="final-row" role="img" aria-label={`${plural(player.coins, 'coin')} kept`}>
+        <Purse coins={player.coins} />
+        <span className="final-what">Coins</span>
+        <span className="final-sum">{added(player.coins)}</span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A name along the ribbon under a dragon, as the menu's titles go along theirs:
+ * the band arches a little, highest in the middle, and the words with it. The
+ * curve is the cloth's middle line, measured on the 360 x 360 ring, lowered by
+ * half a capital so the letters sit across it. A long name is set smaller to fit.
+ */
+function RibbonName({ name }: { name: string }) {
+  const arc = useId()
+  // about half an em a letter at 41: the band has room for 220 of its 360, so a longer name is set smaller
+  const size = Math.min(41, 220 / (name.length * 0.5))
+  return (
+    <svg className="final-name" viewBox="0 0 360 360">
+      <path id={arc} d="M40 318 Q180 290 320 318" fill="none" />
+      <text fontSize={size}>
+        <textPath href={`#${arc}`} startOffset="50%" textAnchor="middle">
+          {name}
+        </textPath>
+      </text>
+    </svg>
+  )
+}
+
+/** One side of the table: the dragon in its ring, its name on the ribbon, the total, and where it came from. */
+function Side({
+  side,
+  label,
+  avatar,
+  player,
+}: {
+  side: 'you' | 'opponent'
+  label: string
+  avatar: string
+  player: Scorable
+}) {
+  const art = useArt().gameOver
+  return (
+    <div className="final-score" data-side={side}>
+      <div className="final-portrait">
+        <img className="final-dragon" src={avatar} alt="" draggable={false} />
+        <img className="final-ring" src={art.ring} alt="" draggable={false} />
+        <span className="final-cloth" aria-hidden="true" />
+        <dt>
+          <RibbonName name={label} />
+        </dt>
+      </div>
+      <div className="final-total">
+        <img className="final-star" src={art.star} alt="" draggable={false} />
+        <FinalTotal player={player} delay={700} />
+      </div>
+      <Breakdown player={player} />
+    </div>
   )
 }
 
@@ -145,7 +269,7 @@ export function GameOver({
     </button>
   )
   const leavingAlone = (
-    <button type="button" onClick={onRestart}>
+    <button type="button" className="btn-primary" onClick={onRestart}>
       {restartLabel}
     </button>
   )
@@ -158,7 +282,7 @@ export function GameOver({
     note = `${opponentLabel} wants a rematch`
     buttons = (
       <>
-        <button type="button" className="rematch-yes" aria-label="Accept rematch" onClick={playAgain.act}>
+        <button type="button" className="btn-primary rematch-yes" aria-label="Accept rematch" onClick={playAgain.act}>
           <CheckIcon />
         </button>
         <button type="button" className="btn-secondary rematch-no" aria-label="Decline rematch" onClick={onRestart}>
@@ -170,7 +294,7 @@ export function GameOver({
     if (playAgain.waiting && playAgain.opponentGone) note = `${opponentLabel} is not connected`
     buttons = (
       <>
-        <button type="button" onClick={playAgain.act} disabled={playAgain.waiting}>
+        <button type="button" className="btn-primary" onClick={playAgain.act} disabled={playAgain.waiting}>
           {playAgain.waiting ? 'Requested…' : 'Rematch'}
         </button>
         {leaving}
@@ -187,12 +311,22 @@ export function GameOver({
       ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2 } }
       : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.35 } }
 
+  const art = useArt()
+  const look = {
+    '--go-frame': `url("${art.gameOver.frame}")`,
+    '--go-fill': `url("${art.gameOver.fill}")`,
+    '--go-cloth': `url("${art.gameOver.cloth}")`,
+    '--go-badge': `url("${art.gameOver.badge}")`,
+    '--go-gold': `url("${art.gameOver.button.gold}")`,
+    '--go-parchment': `url("${art.gameOver.button.parchment}")`,
+  } as React.CSSProperties
+
   return (
-    <div className="game-over" role="dialog" aria-label="Final score" data-result={result}>
+    <div className="game-over" role="dialog" aria-label="Final score" data-result={result} style={look}>
+      <span className="game-over-fill" aria-hidden="true" />
+      <img className="game-over-frame" src={art.gameOver.frame} alt="" aria-hidden="true" draggable={false} />
       {onClose ? (
-        <button type="button" className="game-over-close" aria-label="Close" onClick={onClose}>
-          <CrossIcon />
-        </button>
+        <button type="button" className="game-over-close" aria-label="Close" onClick={onClose} />
       ) : null}
       <motion.div
         className="crest-wrap"
@@ -210,22 +344,9 @@ export function GameOver({
         </motion.p>
       ) : null}
       <motion.dl className="final-scores" {...step(0.55)}>
-        <div className="final-score" data-side="you">
-          <Avatar side="you" active={result !== 'lose'} />
-          <dt>You</dt>
-          <FinalTotal player={view.you} delay={700} />
-        </div>
-        <div className="final-score" data-side="opponent">
-          <Avatar side="opponent" active={result !== 'win'} src={opponentAvatar} />
-          <dt>{opponentLabel}</dt>
-          <FinalTotal player={view.opponent} delay={700} />
-        </div>
+        <Side side="you" label="You" avatar={art.avatarYou} player={view.you} />
+        <Side side="opponent" label={opponentLabel} avatar={opponentAvatar ?? art.avatarOpponent} player={view.opponent} />
       </motion.dl>
-      {/* the breakdown appears as the coins join the count, naming what just happened */}
-      <motion.div className="final-breakdowns" {...step(COINS_JOIN_MS / 1000)}>
-        <Breakdown player={view.you} />
-        <Breakdown player={view.opponent} />
-      </motion.div>
       <motion.div className="game-over-actions" {...step(2.6)}>
         {note ? <p className="rematch-note">{note}</p> : null}
         <div className="game-over-buttons">{buttons}</div>

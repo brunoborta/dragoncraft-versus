@@ -1097,21 +1097,8 @@ body {
 
 /* ----- the end of the game ----- */
 .game-over-backdrop { z-index: 12; }
-.game-over {
-  width: 100%;
-  max-width: 360px;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 8px 18px 18px;
-  text-align: center;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #1f3e2f, var(--forest-900));
-  border: 2px solid var(--brass-400);
-  box-shadow: inset 0 0 0 1px rgb(243 223 162 / 0.25), 0 16px 40px rgb(0 0 0 / 0.65);
-}
-.game-over[data-result='lose'] { background: linear-gradient(180deg, #5a1d2a, #2a0e15); border-color: #c98a5a; }
-.crest { width: 150px; height: 104px; margin-top: -48px; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.6)); }
+/* the drawn crest, when no painted one exists */
+.crest { width: 100%; height: auto; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.6)); }
 .crest-leaf { fill: #8fbf5a; stroke: #3c5a22; stroke-width: 0.8; }
 .crest-star { fill: #f3c64a; stroke: #8a5a12; stroke-width: 1.4; stroke-linejoin: round; }
 .crest[data-result='lose'] .crest-leaf { fill: #a07060; stroke: #4a2018; }
@@ -1120,32 +1107,7 @@ body {
 .crest-split { stroke: #6b4a14; stroke-width: 1.2; }
 .crest-crack { fill: none; stroke: #4a3418; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 /* painted art in place of the drawn crest: as wide, a little taller, no laurels to draw */
-.crest-art { width: 150px; height: 150px; object-fit: contain; }
-.game-over h2 { margin: -6px 0 2px; font-family: var(--font-display); font-size: 32px; color: var(--brass-200); }
-.final-scores { display: flex; justify-content: center; gap: 28px; margin: 0; }
-.final-score { display: grid; justify-items: center; gap: 2px; }
-.final-score .avatar { width: 64px; height: 64px; }
-.final-score dt { margin-top: 4px; color: #c9d4cc; font-size: 14px; }
-.final-score dd { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 700; line-height: 1; color: var(--brass-200); }
-/* where each total came from, mirroring the two columns above it */
-.final-breakdowns { display: flex; justify-content: center; gap: 28px; width: 100%; }
-.final-breakdown { display: flex; flex: 1; justify-content: center; gap: 10px; margin: -2px 0 0; font-size: 13px; color: #c9d4cc; }
-.final-coins { display: inline-flex; align-items: center; gap: 4px; color: var(--brass-200); }
-.final-coin { width: 14px; height: 14px; }
-.rematch-note { margin: 0 0 2px; font-size: 14px; color: var(--brass-200); text-align: center; }
-.game-over button {
-  min-height: 48px;
-  width: 100%;
-  border: 1px solid #8a6a26;
-  border-radius: var(--radius-pill);
-  background: var(--completes);
-  color: var(--bg);
-  font: inherit;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 700;
-}
-.game-over button.btn-secondary { background: #fbf5e4; color: var(--parchment-ink); border-color: #b8913f; font-size: 16px; }
+.crest-art { width: 100%; aspect-ratio: 1; object-fit: contain; }
 .prompt-head .btn-secondary { min-height: 44px; padding: 0 14px; border-radius: var(--radius-pill); font: inherit; font-weight: 700; }
 
 /* ----- online: lobby, PIN, reconnecting ----- */
@@ -1385,8 +1347,6 @@ body {
 /* ---------- polish (v3, F11) ---------- */
 
 /* M14: the end screen's crest lands in light, buttons in a row of their own */
-.crest-wrap { position: relative; display: grid; place-items: center; margin-top: -48px; }
-.crest-wrap .crest { margin-top: 0; }
 .crest-rays {
   position: absolute;
   width: 230px;
@@ -1396,7 +1356,6 @@ body {
   animation: rays-turn 10s linear infinite;
   pointer-events: none;
 }
-.game-over-actions { display: grid; gap: 10px; width: 100%; }
 
 /* M15: motes of light drifting up through the greenhouse, behind everything */
 .ambience { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
@@ -1502,7 +1461,6 @@ body {
 @keyframes hold-ring { to { box-shadow: 0 0 0 8px #d2445f; } }
 @keyframes hold-fill { to { transform: scaleX(1); } }
 
-.game-over-reason { margin: -4px 0 4px; color: #d7c79d; font-size: 15px; font-style: italic; }
 
 @media (prefers-reduced-motion: reduce) {
   /* the hold still takes its time; only the growing ring is calmer */
@@ -1514,33 +1472,6 @@ body {
 
 /* ---------- the end screen: put away with its X, and the asking for a rematch ---------- */
 
-.game-over { position: relative; }
-/* the X that puts the result away to look at the board; a tap outside does the same */
-.game-over button.game-over-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 1;
-  width: 36px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border-color: rgb(243 223 162 / 0.45);
-  background: rgb(6 14 10 / 0.45);
-  color: var(--brass-200);
-}
-.game-over-close .icon { width: 16px; height: 16px; }
-/* Rematch and New game side by side; one alone takes the whole row */
-.game-over-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; width: 100%; }
-.game-over-buttons button { padding: 0 8px; }
-.game-over button:disabled { opacity: 0.7; cursor: default; }
-/* answering the other side: a yellow tick, and a cross for a new game elsewhere */
-.game-over button.rematch-yes, .game-over button.rematch-no { display: grid; place-items: center; }
-.rematch-yes .icon, .rematch-no .icon { width: 26px; height: 26px; }
-.game-over-buttons button { white-space: nowrap; }
 
 /* a menu's close: the same ringed X as the end screen's */
 .modal-head button.modal-close {
@@ -2475,3 +2406,186 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .portal, .portal-button .play-plate, .portal-button .play-claw { animation: none; }
 }
+
+/* ---------- the end screen, painted (designs/art/win-lose-screen.png) ----------
+ * Laid out on the mock-up's own 1024 x 1536 grid, which the frame was painted on: every place below is
+ * that grid's, in percent, and every size in cqw, hundredths of the frame's width, so it all scales as one.
+ */
+.game-over {
+  position: relative;
+  width: min(94vw, 440px, calc((100dvh - 48px) * 2 / 3));
+  aspect-ratio: 1024 / 1536;
+  margin-top: 4%;
+  container-type: inline-size;
+  text-align: center;
+  font-variant-numeric: lining-nums;
+  --panel: linear-gradient(180deg, #1f4630, #0f2a1c 60%, #0b2016);
+  --side: #2f6b3c;
+}
+.game-over[data-result='lose'] { --panel: linear-gradient(180deg, #5a1d2a, #3a1119 60%, #2a0e15); }
+.game-over > * { position: absolute; margin: 0; }
+/* the window's colour, through the frame's mask; the frame over it */
+.game-over-fill {
+  inset: 0;
+  background: var(--panel);
+  -webkit-mask: var(--go-fill) center / 100% 100% no-repeat;
+  mask: var(--go-fill) center / 100% 100% no-repeat;
+}
+.game-over-frame { inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 2cqw 4cqw rgb(0 0 0 / 0.6)); }
+/* the painted X: a round button laid over it */
+.game-over button.game-over-close {
+  left: 86.3%;
+  top: 12.7%;
+  width: 10.7%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  z-index: 3;
+}
+.crest-wrap { left: 33%; top: -5%; width: 34%; aspect-ratio: 1; display: grid; place-items: center; z-index: 1; }
+.crest-wrap .crest { grid-area: 1 / 1; filter: drop-shadow(0 1cqw 2cqw rgb(0 0 0 / 0.6)); }
+.crest-wrap .crest-rays { grid-area: 1 / 1; width: 150%; height: 150%; }
+/* the title, on the painted ribbon */
+.game-over h2 {
+  left: 20%;
+  top: 15.6%;
+  width: 60%;
+  height: 8.6%;
+  display: grid;
+  place-items: center;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 7cqw;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  color: #2a1a0c;
+  text-shadow: 0 0.2cqw 0 rgb(255 240 200 / 0.6);
+}
+.game-over-reason { left: 10%; width: 80%; top: 27.4%; font-size: 3.2cqw; font-style: italic; color: #e3d3a5; }
+/* the two sides, either side of the painted line */
+.final-scores { left: 8.5%; top: 29.6%; width: 83%; height: 43.4%; display: grid; grid-template-columns: 1fr 1fr; column-gap: 5.3%; }
+.final-score { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqw; }
+.final-score[data-side='opponent'] { --side: #7a2630; }
+/* the dragon behind the ring's hole, the ring over it, the side's colour laid on the ribbon's cloth */
+.final-portrait { position: relative; width: 27.5cqw; aspect-ratio: 1; }
+.final-portrait > * { position: absolute; margin: 0; }
+.final-dragon { left: 13.6%; top: 6%; width: 72%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
+.final-ring { inset: 0; width: 100%; height: 100%; }
+.final-cloth {
+  inset: 0;
+  background: var(--side);
+  mix-blend-mode: multiply;
+  -webkit-mask: var(--go-cloth) center / 100% 100% no-repeat;
+  mask: var(--go-cloth) center / 100% 100% no-repeat;
+}
+.final-portrait dt { inset: 0; }
+.final-name {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  font-family: var(--font-display);
+  font-weight: 700;
+  fill: #fbf0cf;
+  filter: drop-shadow(0 0.2cqw 0.3cqw rgb(0 0 0 / 0.7));
+}
+/* the total, a star and its number in the capsule */
+.final-total {
+  width: 32cqw;
+  aspect-ratio: 480 / 175;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3.6cqw;
+  padding-bottom: 2.3cqw;
+  background: var(--go-badge) center / 100% 100% no-repeat;
+}
+.final-star { width: 6.6cqw; height: auto; filter: drop-shadow(0 0.3cqw 0.5cqw rgb(0 0 0 / 0.5)); }
+.final-total dd { margin: 0; font-family: var(--font-display); font-size: 7.2cqw; font-weight: 800; line-height: 1; color: #fbf0cf; text-shadow: 0 0.3cqw 0.6cqw rgb(0 0 0 / 0.6); }
+/* where it came from: a row for each worth, one for the coins */
+.final-table {
+  width: 94%;
+  display: grid;
+  padding: 0.4cqw 0.8cqw 0.4cqw 1.2cqw;
+  border: 0.25cqw solid rgb(217 180 90 / 0.45);
+  border-radius: 2cqw;
+  background: rgb(0 0 0 / 0.22);
+}
+.final-row {
+  display: grid;
+  grid-template-columns: 5cqw 11cqw 1fr auto;
+  align-items: center;
+  gap: 0.9cqw;
+  height: 6.3cqw;
+  font-size: 2.7cqw;
+  color: #f3e6c0;
+}
+.final-row + .final-row { border-top: 0.2cqw solid rgb(217 180 90 / 0.25); }
+/* the worth: a gold tile of two stars or three */
+.final-worth { width: 5cqw; height: auto; }
+.final-fan { position: relative; display: grid; place-items: center; height: 100%; }
+.final-fan img { grid-area: 1 / 1; height: 4.5cqw; width: auto; transform-origin: 50% 90%; filter: drop-shadow(0 0.3cqw 0.4cqw rgb(0 0 0 / 0.5)); }
+/* none scored: dashed outlines where the cards would be, like a spent coin's slot */
+.final-card-slot { grid-area: 1 / 1; width: 3.15cqw; height: 4.5cqw; border: 0.3cqw dashed rgb(217 180 90 / 0.65); border-radius: 0.5cqw; transform-origin: 50% 90%; }
+/* the coins kept, side by side, a dashed slot for each spent */
+/* from the row's start, under the worth tiles; Coins still where the cards' counts are */
+.final-purse { grid-column: 1 / 3; display: flex; justify-content: flex-start; align-items: center; gap: 0.8cqw; }
+.final-coin, .final-coin-slot { flex: none; width: 3.25cqw; height: 3.25cqw; }
+/* more than it started with: they overlap to fit */
+.final-purse[data-crowded] { gap: 0; }
+.final-purse[data-crowded] > * + * { margin-left: -1.2cqw; }
+.final-coin { filter: drop-shadow(0 0.2cqw 0.2cqw rgb(0 0 0 / 0.5)); }
+.final-coin-slot { box-sizing: border-box; width: 3.2cqw; height: 3.2cqw; margin: 0 0.025cqw; border-radius: 50%; border: 0.3cqw dashed rgb(217 180 90 / 0.65); }
+.final-what { text-align: left; white-space: nowrap; }
+/* the number on a dark brown stone, pointed at both ends */
+.final-sum {
+  justify-self: end;
+  width: 7.6cqw;
+  padding: 0.5cqw 0;
+  text-align: center;
+  font-variant-numeric: lining-nums tabular-nums;
+  clip-path: polygon(22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%, 0 50%);
+  background: linear-gradient(180deg, #5b3a1d, #3a220e 55%, #24140a);
+  font-family: var(--font-display);
+  font-size: 3.2cqw;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #fbf0cf;
+}
+/* under the painted line: a note when there is one, and the buttons */
+.game-over-actions {
+  left: 8%;
+  top: 75%;
+  width: 84%;
+  height: 12.6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqw;
+}
+.rematch-note { margin: 0; font-size: 3.2cqw; color: var(--brass-200); }
+.game-over-buttons { display: flex; justify-content: center; gap: 3cqw; width: 100%; }
+.game-over-buttons button {
+  flex: 0 1 41cqw;
+  aspect-ratio: 520 / 149;
+  padding: 0 4cqw;
+  border: 0;
+  border-radius: 0;
+  background: var(--go-parchment) center / 100% 100% no-repeat;
+  color: var(--parchment-ink);
+  font: inherit;
+  font-family: var(--font-display);
+  font-size: 4.6cqw;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.game-over-buttons button.btn-primary { background-image: var(--go-gold); }
+.game-over-buttons button:active:not(:disabled) { transform: translateY(0.3cqw); filter: brightness(0.92); }
+.game-over-buttons button:disabled { filter: saturate(0.5) brightness(0.85); cursor: default; }
+.game-over-buttons button.rematch-yes, .game-over-buttons button.rematch-no { flex-basis: 30cqw; display: grid; place-items: center; }
+.rematch-yes .icon, .rematch-no .icon { width: 6cqw; height: 6cqw; }
