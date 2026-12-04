@@ -1,5 +1,5 @@
 # Render Blueprint: New → Blueprint → this repo. The free instance sleeps
-# after 15 minutes without traffic and every room in memory goes with it, so
+# after 15 minutes without traffic and, having no disk, every room goes with it, so
 # this is for trying the game out, not for leaving it up. Fly (apps/server/
 # fly.toml) is the always-on option.
 services:

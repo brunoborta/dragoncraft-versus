@@ -4,6 +4,11 @@ dist/
 *.local
 *.tsbuildinfo
 
+# As salas do servidor em desenvolvimento (tokens dentro) e o que o caos deixa quando algo falha
+/data/
+/apps/server/data/
+chaos-failures/
+
 # Material de terceiros usado apenas como fonte de consulta
 *.pdf
 

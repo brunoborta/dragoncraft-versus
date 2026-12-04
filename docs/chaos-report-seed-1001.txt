@@ -1,0 +1,251 @@
+25/4000 matches, 64 s, 0 failure(s)
+50/4000 matches, 72 s, 0 failure(s)
+75/4000 matches, 75 s, 0 failure(s)
+100/4000 matches, 111 s, 0 failure(s)
+125/4000 matches, 125 s, 0 failure(s)
+150/4000 matches, 151 s, 0 failure(s)
+175/4000 matches, 158 s, 0 failure(s)
+200/4000 matches, 188 s, 0 failure(s)
+225/4000 matches, 196 s, 0 failure(s)
+250/4000 matches, 229 s, 0 failure(s)
+275/4000 matches, 252 s, 0 failure(s)
+300/4000 matches, 259 s, 0 failure(s)
+325/4000 matches, 311 s, 0 failure(s)
+350/4000 matches, 317 s, 0 failure(s)
+375/4000 matches, 327 s, 0 failure(s)
+400/4000 matches, 368 s, 0 failure(s)
+425/4000 matches, 378 s, 0 failure(s)
+450/4000 matches, 392 s, 0 failure(s)
+475/4000 matches, 427 s, 0 failure(s)
+500/4000 matches, 436 s, 0 failure(s)
+525/4000 matches, 464 s, 0 failure(s)
+550/4000 matches, 474 s, 0 failure(s)
+575/4000 matches, 510 s, 0 failure(s)
+600/4000 matches, 526 s, 0 failure(s)
+625/4000 matches, 531 s, 0 failure(s)
+650/4000 matches, 540 s, 0 failure(s)
+675/4000 matches, 594 s, 0 failure(s)
+700/4000 matches, 616 s, 0 failure(s)
+725/4000 matches, 624 s, 0 failure(s)
+750/4000 matches, 627 s, 0 failure(s)
+775/4000 matches, 667 s, 0 failure(s)
+800/4000 matches, 693 s, 0 failure(s)
+825/4000 matches, 707 s, 0 failure(s)
+850/4000 matches, 722 s, 0 failure(s)
+875/4000 matches, 731 s, 0 failure(s)
+900/4000 matches, 761 s, 0 failure(s)
+925/4000 matches, 776 s, 0 failure(s)
+950/4000 matches, 812 s, 0 failure(s)
+975/4000 matches, 820 s, 0 failure(s)
+1000/4000 matches, 823 s, 0 failure(s)
+1025/4000 matches, 826 s, 0 failure(s)
+1050/4000 matches, 920 s, 0 failure(s)
+1075/4000 matches, 922 s, 0 failure(s)
+1100/4000 matches, 931 s, 0 failure(s)
+1125/4000 matches, 957 s, 0 failure(s)
+1150/4000 matches, 1000 s, 0 failure(s)
+1175/4000 matches, 1007 s, 0 failure(s)
+1200/4000 matches, 1046 s, 0 failure(s)
+1225/4000 matches, 1073 s, 0 failure(s)
+1250/4000 matches, 1077 s, 0 failure(s)
+1275/4000 matches, 1087 s, 0 failure(s)
+1300/4000 matches, 1121 s, 0 failure(s)
+1325/4000 matches, 1142 s, 0 failure(s)
+1350/4000 matches, 1166 s, 0 failure(s)
+1375/4000 matches, 1174 s, 0 failure(s)
+1400/4000 matches, 1200 s, 0 failure(s)
+1425/4000 matches, 1224 s, 0 failure(s)
+1450/4000 matches, 1244 s, 0 failure(s)
+1475/4000 matches, 1266 s, 0 failure(s)
+1500/4000 matches, 1298 s, 0 failure(s)
+1525/4000 matches, 1300 s, 0 failure(s)
+1550/4000 matches, 1313 s, 0 failure(s)
+1575/4000 matches, 1334 s, 0 failure(s)
+1600/4000 matches, 1368 s, 0 failure(s)
+1625/4000 matches, 1392 s, 0 failure(s)
+1650/4000 matches, 1399 s, 0 failure(s)
+1675/4000 matches, 1399 s, 0 failure(s)
+1700/4000 matches, 1450 s, 0 failure(s)
+1725/4000 matches, 1461 s, 0 failure(s)
+1750/4000 matches, 1488 s, 0 failure(s)
+1775/4000 matches, 1508 s, 0 failure(s)
+1800/4000 matches, 1526 s, 0 failure(s)
+1825/4000 matches, 1527 s, 0 failure(s)
+1850/4000 matches, 1554 s, 0 failure(s)
+1875/4000 matches, 1563 s, 0 failure(s)
+1900/4000 matches, 1594 s, 0 failure(s)
+1925/4000 matches, 1633 s, 0 failure(s)
+1950/4000 matches, 1651 s, 0 failure(s)
+1975/4000 matches, 1683 s, 0 failure(s)
+2000/4000 matches, 1685 s, 0 failure(s)
+2025/4000 matches, 1694 s, 0 failure(s)
+2050/4000 matches, 1747 s, 0 failure(s)
+2075/4000 matches, 1753 s, 0 failure(s)
+2100/4000 matches, 1771 s, 0 failure(s)
+2125/4000 matches, 1806 s, 0 failure(s)
+2150/4000 matches, 1830 s, 0 failure(s)
+2175/4000 matches, 1842 s, 0 failure(s)
+2200/4000 matches, 1855 s, 0 failure(s)
+2225/4000 matches, 1866 s, 0 failure(s)
+2250/4000 matches, 1925 s, 0 failure(s)
+2275/4000 matches, 1940 s, 0 failure(s)
+2300/4000 matches, 1950 s, 0 failure(s)
+2325/4000 matches, 1987 s, 0 failure(s)
+2350/4000 matches, 1999 s, 0 failure(s)
+2375/4000 matches, 2009 s, 0 failure(s)
+2400/4000 matches, 2018 s, 0 failure(s)
+2425/4000 matches, 2075 s, 0 failure(s)
+2450/4000 matches, 2091 s, 0 failure(s)
+2475/4000 matches, 2096 s, 0 failure(s)
+2500/4000 matches, 2103 s, 0 failure(s)
+2525/4000 matches, 2145 s, 0 failure(s)
+2550/4000 matches, 2162 s, 0 failure(s)
+2575/4000 matches, 2176 s, 0 failure(s)
+2600/4000 matches, 2203 s, 0 failure(s)
+2625/4000 matches, 2209 s, 0 failure(s)
+2650/4000 matches, 2235 s, 0 failure(s)
+2675/4000 matches, 2251 s, 0 failure(s)
+2700/4000 matches, 2264 s, 0 failure(s)
+2725/4000 matches, 2273 s, 0 failure(s)
+2750/4000 matches, 2303 s, 0 failure(s)
+2775/4000 matches, 2307 s, 0 failure(s)
+2800/4000 matches, 2348 s, 0 failure(s)
+2825/4000 matches, 2373 s, 0 failure(s)
+2850/4000 matches, 2374 s, 0 failure(s)
+2875/4000 matches, 2401 s, 0 failure(s)
+2900/4000 matches, 2404 s, 0 failure(s)
+2925/4000 matches, 2462 s, 0 failure(s)
+2950/4000 matches, 2464 s, 0 failure(s)
+2975/4000 matches, 2470 s, 0 failure(s)
+3000/4000 matches, 2482 s, 0 failure(s)
+3025/4000 matches, 2534 s, 0 failure(s)
+3050/4000 matches, 2550 s, 0 failure(s)
+3075/4000 matches, 2557 s, 0 failure(s)
+3100/4000 matches, 2595 s, 0 failure(s)
+3125/4000 matches, 2596 s, 0 failure(s)
+3150/4000 matches, 2646 s, 0 failure(s)
+3175/4000 matches, 2654 s, 0 failure(s)
+3200/4000 matches, 2659 s, 0 failure(s)
+3225/4000 matches, 2710 s, 0 failure(s)
+3250/4000 matches, 2726 s, 0 failure(s)
+3275/4000 matches, 2738 s, 0 failure(s)
+3300/4000 matches, 2772 s, 0 failure(s)
+3325/4000 matches, 2791 s, 0 failure(s)
+3350/4000 matches, 2805 s, 0 failure(s)
+3375/4000 matches, 2814 s, 0 failure(s)
+3400/4000 matches, 2860 s, 0 failure(s)
+3425/4000 matches, 2867 s, 0 failure(s)
+3450/4000 matches, 2875 s, 0 failure(s)
+3475/4000 matches, 2899 s, 0 failure(s)
+3500/4000 matches, 2928 s, 0 failure(s)
+3525/4000 matches, 2934 s, 0 failure(s)
+3550/4000 matches, 2971 s, 0 failure(s)
+3575/4000 matches, 2984 s, 0 failure(s)
+3600/4000 matches, 2988 s, 0 failure(s)
+3625/4000 matches, 3034 s, 0 failure(s)
+3650/4000 matches, 3063 s, 0 failure(s)
+3675/4000 matches, 3073 s, 0 failure(s)
+3700/4000 matches, 3085 s, 0 failure(s)
+3725/4000 matches, 3120 s, 0 failure(s)
+3750/4000 matches, 3139 s, 0 failure(s)
+3775/4000 matches, 3144 s, 0 failure(s)
+3800/4000 matches, 3176 s, 0 failure(s)
+3825/4000 matches, 3201 s, 0 failure(s)
+3850/4000 matches, 3214 s, 0 failure(s)
+3875/4000 matches, 3219 s, 0 failure(s)
+3900/4000 matches, 3263 s, 0 failure(s)
+3925/4000 matches, 3287 s, 0 failure(s)
+3950/4000 matches, 3291 s, 0 failure(s)
+3975/4000 matches, 3319 s, 0 failure(s)
+4000/4000 matches, 3329 s, 0 failure(s)
+
+┌────────────────────────────────────────────┬──────────┬────────┬──────────┬────────────────┐
+│ (index)                                    │ standard │ fancy  │ fountain │ fancy-fountain │
+├────────────────────────────────────────────┼──────────┼────────┼──────────┼────────────────┤
+│ matches                                    │ 1000     │ 1000   │ 1000     │ 1000           │
+│ ended with a result                        │ 1000     │ 1000   │ 1000     │ 1000           │
+│ desyncs                                    │ 0        │ 0      │ 0        │ 0              │
+│ crashes                                    │ 0        │ 0      │ 0        │ 0              │
+│ no result                                  │ 0        │ 0      │ 0        │ 0              │
+│ replays that differ                        │ 0        │ 0      │ 0        │ 0              │
+│ wrong answers                              │ 0        │ 0      │ 0        │ 0              │
+│ games played, rematches too                │ 1082     │ 1097   │ 1110     │ 1097           │
+│ replayed from the log to the same bytes    │ 1082     │ 1097   │ 1110     │ 1097           │
+│ moves, takebacks and turns run out         │ 137783   │ 151618 │ 129772   │ 141303         │
+│ messages carried                           │ 744066   │ 834586 │ 709950   │ 775387         │
+│ views held against the server’s            │ 309349   │ 345128 │ 294161   │ 320904         │
+│ full checks of a player who has had it all │ 567389   │ 627734 │ 536559   │ 584141         │
+│ hours on their clock                       │ 16       │ 19     │ 15       │ 16             │
+└────────────────────────────────────────────┴──────────┴────────┴──────────┴────────────────┘
+
+How they ended
+┌────────────────────┬──────────┬───────┬──────────┬────────────────┬───────┐
+│ (index)            │ standard │ fancy │ fountain │ fancy-fountain │ total │
+├────────────────────┼──────────┼───────┼──────────┼────────────────┼───────┤
+│ played to the end  │ 938      │ 961   │ 947      │ 941            │ 3787  │
+│ given up           │ 22       │ 14    │ 20       │ 21             │ 77    │
+│ lost by being away │ 40       │ 25    │ 33       │ 38             │ 136   │
+└────────────────────┴──────────┴───────┴──────────┴────────────────┴───────┘
+
+Who played
+┌─────────┬──────────┬───────┬──────────┬────────────────┬───────┐
+│ (index) │ standard │ fancy │ fountain │ fancy-fountain │ total │
+├─────────┼──────────┼───────┼──────────┼────────────────┼───────┤
+│ easy    │ 998      │ 975   │ 981      │ 994            │ 3948  │
+│ medium  │ 956      │ 990   │ 990      │ 972            │ 3908  │
+│ hard    │ 46       │ 35    │ 29       │ 34             │ 144   │
+└─────────┴──────────┴───────┴──────────┴────────────────┴───────┘
+
+Done to them
+┌────────────────────────────────────────────────┬──────────┬───────┬──────────┬────────────────┬────────┐
+│ (index)                                        │ standard │ fancy │ fountain │ fancy-fountain │ total  │
+├────────────────────────────────────────────────┼──────────┼───────┼──────────┼────────────────┼────────┤
+│ connection cut, both ends know                 │ 3825     │ 4434  │ 3792     │ 4085           │ 16136  │
+│ connection cut, the server does not know       │ 3557     │ 4480  │ 3521     │ 4211           │ 15769  │
+│ connection cut, the player does not know       │ 1289     │ 1633  │ 1328     │ 1469           │ 5719   │
+│ page reloaded, nothing kept but PIN and token  │ 815      │ 1029  │ 783      │ 948            │ 3575   │
+│ old connection heard after the new one         │ 1501     │ 2016  │ 1555     │ 1864           │ 6936   │
+│ connection refused, server down                │ 22532    │ 30122 │ 24670    │ 29355          │ 106679 │
+│ frame lost with its connection                 │ 13707    │ 17429 │ 13922    │ 16028          │ 61086  │
+│ latency spike, 0.5 to 8 s                      │ 8399     │ 10222 │ 8347     │ 9271           │ 36239  │
+│ duplicated on the way to the server            │ 9056     │ 10934 │ 8794     │ 9954           │ 38738  │
+│ duplicated on the way to a player              │ 23030    │ 27975 │ 22698    │ 25541          │ 99244  │
+│ reordered on the way to the server             │ 1861     │ 2173  │ 1773     │ 2049           │ 7856   │
+│ reordered on the way to a player               │ 12705    │ 15446 │ 12434    │ 14249          │ 54834  │
+│ server killed between messages                 │ 288      │ 328   │ 266      │ 301            │ 1183   │
+│ server killed before a write                   │ 195      │ 250   │ 213      │ 208            │ 866    │
+│ server killed half way through a write         │ 206      │ 232   │ 190      │ 228            │ 856    │
+│ server killed after a write, before the answer │ 193      │ 273   │ 216      │ 210            │ 892    │
+│ server killed again while starting             │ 88       │ 99    │ 102      │ 91             │ 380    │
+│ move sent to arrive as the clock runs out      │ 261      │ 309   │ 267      │ 288            │ 1125   │
+│ turn left to run out                           │ 1065     │ 1329  │ 1101     │ 1115           │ 4610   │
+│ player gave up                                 │ 25       │ 19    │ 23       │ 23             │ 90     │
+│ player gone for good                           │ 25       │ 22    │ 27       │ 30             │ 104    │
+│ stranger at the door                           │ 655      │ 781   │ 616      │ 691            │ 2743   │
+└────────────────────────────────────────────────┴──────────┴───────┴──────────┴────────────────┴────────┘
+
+What was going on when a player came back with their token
+┌─────────────────────────────────────────────────────────────┬──────────┬───────┬──────────┬────────────────┬───────┐
+│ (index)                                                     │ standard │ fancy │ fountain │ fancy-fountain │ total │
+├─────────────────────────────────────────────────────────────┼──────────┼───────┼──────────┼────────────────┼───────┤
+│ between drawing and picking one (Crystal, Taylor, Precious) │ 818      │ 1683  │ 805      │ 1437           │ 4743  │
+│ mid-chain                                                   │ 4646     │ 5288  │ 4770     │ 4859           │ 19563 │
+│ within half a second of the clock running out               │ 238      │ 303   │ 249      │ 277            │ 1067  │
+│ with a move of theirs unanswered                            │ 2519     │ 3062  │ 2566     │ 2807           │ 10954 │
+│ after the end                                               │ 113      │ 136   │ 126      │ 125            │ 500   │
+│ any other time                                              │ 17701    │ 22825 │ 18771    │ 20587          │ 79884 │
+└─────────────────────────────────────────────────────────────┴──────────┴───────┴──────────┴────────────────┴───────┘
+
+What each match was in the middle of when the server was killed
+┌─────────────────────────────────────────────────────────────┬──────────┬───────┬──────────┬────────────────┬───────┐
+│ (index)                                                     │ standard │ fancy │ fountain │ fancy-fountain │ total │
+├─────────────────────────────────────────────────────────────┼──────────┼───────┼──────────┼────────────────┼───────┤
+│ between drawing and picking one (Crystal, Taylor, Precious) │ 277      │ 547   │ 239      │ 473            │ 1536  │
+│ mid-chain                                                   │ 3004     │ 3665  │ 3291     │ 3239           │ 13199 │
+│ within half a second of the clock running out               │ 93       │ 104   │ 90       │ 89             │ 376   │
+│ with a move of theirs unanswered                            │ 1267     │ 1582  │ 1351     │ 1463           │ 5663  │
+│ after the end                                               │ 33       │ 46    │ 54       │ 31             │ 164   │
+│ any other time                                              │ 7075     │ 9296  │ 7693     │ 8309           │ 32373 │
+└─────────────────────────────────────────────────────────────┴──────────┴───────┴──────────┴────────────────┴───────┘
+
+4000 matches from seed 1001: no desync, no crash, every one ended with a result and every log replays to the same bytes

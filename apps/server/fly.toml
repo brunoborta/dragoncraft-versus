@@ -12,6 +12,14 @@ primary_region = 'gru'
 [env]
   ALLOWED_ORIGINS = 'https://brunoborta.github.io'
   PORT = '8080'
+  DATA_DIR = '/data'
+
+# Where the rooms are kept: without it they would go with every deploy. The
+# volume has to exist before the first deploy that mounts it:
+#   fly volumes create data --region gru --count 1
+[mounts]
+  source = 'data'
+  destination = '/data'
 
 [http_service]
   internal_port = 8080
