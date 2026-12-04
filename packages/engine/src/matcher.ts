@@ -49,8 +49,8 @@ export function canScore(board: Board, card: ShopCard): boolean {
  * Does placing `token` on `hex` make `card` scoreable when it was not before?
  * Drives the board highlight and one term of the machine's evaluation.
  */
-export function wouldComplete(board: Board, card: ShopCard, hex: Hex, token: Token): boolean {
-  if (!canReceive(board, hex)) return false
+export function wouldComplete(board: Board, card: ShopCard, hex: Hex, token: Token, blocked: Hex | null = null): boolean {
+  if (!canReceive(board, hex, blocked)) return false
   if (canScore(board, card)) return false
   return canScore(pushToken(board, hex, token), card)
 }

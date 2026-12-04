@@ -6,7 +6,7 @@ export type UndoableState = { current: Seat; log: readonly LogEntry[] }
 /**
  * The oldest state undo may return to.
  *
- * Four things stop it. The start of your turn, because what the other side
+ * Five things stop it. The start of your turn, because what the other side
  * did is history. A draw from the bag, because stepping back across one would
  * hand you information you had not paid for: the generator is deterministic,
  * so the same token comes back, and undoing the fire-up that drew it would
@@ -18,7 +18,21 @@ export type UndoableState = { current: Seat; log: readonly LogEntry[] }
  * scored stays scored. Everything since is yours to take back — which is why meat, iron and potion, none of which reveal anything,
  * can be undone in full, and why the pick after a crystal or the discard
  * after a coin can be re-chosen: that information is already paid for.
+ *
+ * The modes add to the same four: what a blind draw, a flipped coin, a
+ * Starburst or a fountain card turned up shows is seen, and a fountain card
+ * claimed is a card scored. Fifth, a turn ended is history even when the next
+ * one is the same player's, as it is solo.
  */
+const REVEALS: ReadonlySet<string> = new Set(['draw', 'spendCoin', 'coinFlip', 'revealFountain', 'endTurn'])
+const FINAL: ReadonlySet<string> = new Set(['scoreCard', 'claimFountain'])
+
+function reveals({ action }: LogEntry): boolean {
+  if (action.type === 'useFancy') return action.fancy === 'starburst'
+  if (action.type === 'drawCard') return action.from === 'deck'
+  return REVEALS.has(action.type)
+}
+
 export function undoFloor(history: readonly UndoableState[]): number {
   let floor = 0
 
@@ -27,8 +41,8 @@ export function undoFloor(history: readonly UndoableState[]): number {
     const current = history[index]
 
     const added = current.log.slice(previous.log.length)
-    const revealed = added.some((entry) => entry.action.type === 'draw' || entry.action.type === 'spendCoin')
-    const scored = added.some((entry) => entry.action.type === 'scoreCard')
+    const revealed = added.some(reveals)
+    const scored = added.some((entry) => FINAL.has(entry.action.type))
     const changedHands = current.current !== previous.current
 
     if (revealed || scored || changedHands) floor = index

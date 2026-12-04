@@ -1,8 +1,8 @@
-import { DECK } from './cards.js'
+import { DECK, FOUNTAIN_CARDS } from './cards.js'
 import { shuffle } from './rng.js'
 import { oneOfEach } from './setup.js'
 import { tokenId } from './tokens.js'
-import type { GameState, PlayerState, PlayerView, RngState, Seat, Token } from './types.js'
+import type { GameState, PlayerState, PlayerView, RngState, Seat, ShopCard, Token } from './types.js'
 
 /**
  * Code-unit order, deliberately not `localeCompare`: bag order decides which
@@ -22,7 +22,7 @@ function sortTokens(tokens: readonly Token[]): Token[] {
  */
 export function toPlayerView(state: GameState, seat: Seat): PlayerView {
   const opponent = state.players[1 - seat]
-  return {
+  const view: PlayerView = {
     seat,
     board: state.board,
     bag: sortTokens(state.bag),
@@ -41,6 +41,15 @@ export function toPlayerView(state: GameState, seat: Seat): PlayerView {
     endTriggered: state.endTriggered,
     log: state.log,
   }
+  if (state.mode) view.mode = state.mode
+  // what Oracle shows, it shows both players
+  if (state.fancy) view.fancy = { picks: state.fancy.picks, faceUp: state.deck.slice(0, state.fancy.faceUp) }
+  if (state.fountain) {
+    const { pile, ...open } = state.fountain
+    view.fountain = { ...open, pileCount: pile.length }
+  }
+  if (state.solo) view.solo = state.solo
+  return view
 }
 
 /**
@@ -49,11 +58,15 @@ export function toPlayerView(state: GameState, seat: Seat): PlayerView {
  */
 export function determinize(view: PlayerView, seed: RngState): { state: GameState; rng: RngState } {
   const known = new Set([...view.you.hand, ...view.you.scored, ...view.opponent.scored].map((c) => c.id))
+  // the cards Oracle shows are known too, and known to head the deck
+  const faceUp = view.fancy?.faceUp ?? []
+  for (const card of faceUp) known.add(card.id)
   const unknown = DECK.filter((card) => !known.has(card.id))
 
   const shuffled = shuffle(unknown, seed)
+  let rng = shuffled.rng
   const opponentHand = shuffled.items.slice(0, view.opponent.handCount)
-  const deck = shuffled.items.slice(view.opponent.handCount)
+  const deck = [...faceUp, ...shuffled.items.slice(view.opponent.handCount)]
   if (deck.length !== view.deckCount) {
     throw new Error(`inconsistent view: deck of ${deck.length} where the view says ${view.deckCount}`)
   }
@@ -67,9 +80,25 @@ export function determinize(view: PlayerView, seed: RngState): { state: GameStat
   const players: [PlayerState, PlayerState] =
     view.seat === 0 ? [view.you, opponent] : [opponent, view.you]
 
+  const parts: Pick<GameState, 'mode' | 'fancy' | 'fountain' | 'solo'> = {}
+  if (view.mode) parts.mode = view.mode
+  if (view.fancy) parts.fancy = { picks: view.fancy.picks, faceUp: faceUp.length }
+  if (view.fountain) {
+    const { pileCount, ...open } = view.fountain
+    let pile: ShopCard[] = []
+    if (pileCount > 0) {
+      const met = new Set([...open.cards, ...view.you.scored, ...view.opponent.scored].map((card) => card.id))
+      const hidden = shuffle(FOUNTAIN_CARDS.filter((card) => !met.has(card.id)), rng)
+      rng = hidden.rng
+      pile = hidden.items.slice(0, pileCount)
+    }
+    parts.fountain = { ...open, pile }
+  }
+  if (view.solo) parts.solo = view.solo
+
   return {
     state: {
-      rng: shuffled.rng,
+      rng,
       board: view.board,
       bag: view.bag,
       extras: view.extrasAdded ? [] : oneOfEach(),
@@ -81,7 +110,8 @@ export function determinize(view: PlayerView, seed: RngState): { state: GameStat
       pending: view.pending,
       endTriggered: view.endTriggered,
       log: view.log,
+      ...parts,
     },
-    rng: shuffled.rng,
+    rng,
   }
 }

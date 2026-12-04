@@ -1,6 +1,8 @@
 import { drawMany, drawToken, returnToBag } from './bag.js'
-import { canReceive, moveTop, occupiedHexes, swapTops, topOf } from './board.js'
+import { canReceive, heightAt, moveTop, occupiedHexes, swapTops, topOf } from './board.js'
 import { BOARD, hexEq, neighbors, onBoard } from './hex.js'
+import { follow, stepOf } from './fancies.js'
+import { blockedHex } from './rules.js'
 import { abilitiesOf } from './tokens.js'
 import type { Action, DragonType, GameState, Hex, LogEntry, Pending, Token } from './types.js'
 
@@ -69,7 +71,7 @@ function destinations(state: GameState, from: Hex, restrictToAdjacent: boolean):
   const candidates = restrictToAdjacent ? neighbors(from) : BOARD
   return candidates.filter((to) => {
     if (!onBoard(to) || hexEq(to, from)) return false
-    return canReceive(state.board, to)
+    return canReceive(state.board, to, blockedHex(state))
   })
 }
 
@@ -135,21 +137,27 @@ export function reduceAbility(state: GameState, action: Action): GameState | nul
       return {
         ...state,
         board: moveTop(state.board, action.from, action.to),
-        pending: state.pending.slice(0, -1),
+        pending: follow(state.pending.slice(0, -1), [stepOf(state.board, action.from, action.to)]),
         log: [...state.log, { seat: state.current, action }],
       }
-    case 'potionSwap':
+    case 'potionSwap': {
+      const { a, b } = action
+      const [atA, atB] = [heightAt(state.board, a), heightAt(state.board, b)]
       return {
         ...state,
-        board: swapTops(state.board, action.a, action.b),
-        pending: state.pending.slice(0, -1),
+        board: swapTops(state.board, a, b),
+        pending: follow(state.pending.slice(0, -1), [
+          { from: a, fromHeight: atA, to: b, toHeight: atB },
+          { from: b, fromHeight: atB, to: a, toHeight: atA },
+        ]),
         log: [...state.log, { seat: state.current, action }],
       }
+    }
     case 'ironMove': {
       const pending = state.pending[state.pending.length - 1]
       if (!pending || pending.kind !== 'iron') throw new Error('ironMove outside an iron pending')
       const movesLeft = pending.movesLeft - 1
-      const rest = state.pending.slice(0, -1)
+      const rest = follow(state.pending.slice(0, -1), [stepOf(state.board, action.from, action.to)])
       const movedTo = [...pending.movedTo, action.to]
       return {
         ...state,

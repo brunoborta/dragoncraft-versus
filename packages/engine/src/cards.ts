@@ -8,6 +8,9 @@ export const LINE_OFFSETS: readonly Hex[] = [
   { q: 2, r: 0 },
 ]
 
+/** Four spaces in a straight line: the shape of every fountain card. */
+export const FOUNTAIN_OFFSETS: readonly Hex[] = [...LINE_OFFSETS, { q: 3, r: 0 }]
+
 /** Three mutually adjacent spaces. */
 export const TRIANGLE_OFFSETS: readonly Hex[] = [
   { q: 0, r: 0 },
@@ -61,3 +64,10 @@ function buildDeck(): ShopCard[] {
 
 /** The 42 shop cards, summing to 96 reputation. */
 export const DECK: readonly ShopCard[] = buildDeck()
+
+/** The 6 fountain cards: four of a type in a line, one card a type. */
+export const FOUNTAIN_CARDS: readonly ShopCard[] = DRAGON_TYPES.map((type) => ({
+  id: `fountain-${type}`,
+  reputation: 3,
+  pattern: cells(FOUNTAIN_OFFSETS, [type, type, type, type]),
+}))

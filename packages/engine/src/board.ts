@@ -1,4 +1,4 @@
-import { key, onBoard, parseKey } from './hex.js'
+import { hexEq, key, onBoard, parseKey } from './hex.js'
 import type { Board, Hex, Token } from './types.js'
 
 export const MAX_STACK = 3
@@ -16,7 +16,9 @@ export function topOf(board: Board, hex: Hex): Token | undefined {
   return stack.length > 0 ? stack[stack.length - 1] : undefined
 }
 
-export function canReceive(board: Board, hex: Hex): boolean {
+/** `blocked` is the space the fountain stands on, when there is one: nothing may be put there. */
+export function canReceive(board: Board, hex: Hex, blocked: Hex | null = null): boolean {
+  if (blocked && hexEq(blocked, hex)) return false
   return onBoard(hex) && heightAt(board, hex) < MAX_STACK
 }
 

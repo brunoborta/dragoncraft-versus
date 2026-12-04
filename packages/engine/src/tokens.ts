@@ -24,6 +24,9 @@ function buildDuals(): Token[] {
   return DUAL_RING.map((type, i) => dual(type, DUAL_RING[(i + 1) % DUAL_RING.length]))
 }
 
+/** The one wild token, which goes in the bag when Buddy is in play. */
+export const BUDDY: Token = { kind: 'buddy', types: [] }
+
 export const DUAL_TOKENS: readonly Token[] = buildDuals()
 
 /** 36 artisans (6 per type) plus the 6 duals. */
@@ -33,11 +36,14 @@ export const ALL_TOKENS: readonly Token[] = [
 ]
 
 export function tokenMatches(token: Token, type: DragonType): boolean {
+  // each space of a pattern is asked on its own, so a wild may be one type for one card and another for the next
+  if (token.kind === 'buddy') return true
   return token.kind === 'single' ? token.type === type : token.types.includes(type)
 }
 
-/** The abilities this token offers. A dual offers 2; only one may be used. */
+/** The abilities this token offers. A dual offers 2; only one may be used. Buddy has none. */
 export function abilitiesOf(token: Token): DragonType[] {
+  if (token.kind === 'buddy') return []
   return token.kind === 'single' ? [token.type] : [...token.types]
 }
 
@@ -47,5 +53,6 @@ export function fireUpRank(token: Token): number {
 }
 
 export function tokenId(token: Token): string {
+  if (token.kind === 'buddy') return 'buddy'
   return token.kind === 'single' ? token.type : `${token.types[0]}+${token.types[1]}`
 }
