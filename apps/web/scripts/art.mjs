@@ -538,7 +538,8 @@ const ASSETS = {
       await twice(sharp(cut).resize({ width: 720 }), file)
     }
     // Tutorial and the settings, whole: shown 76px across, so 228 is 3x
-    for (const name of ['tutorial', 'settings']) {
+    // and Back, the same octagon with an arrow, shown 52px across in the windows' corner
+    for (const name of ['tutorial', 'settings', 'back']) {
       const trimmed = await sharp(dir(name)).trim({ threshold: 1 }).png().toBuffer()
       await twice(sharp(trimmed).resize({ width: 228 }), `menu-${name}`)
     }
@@ -676,11 +677,308 @@ const ASSETS = {
     await card(plain, 'choice-frame')
     await card(arenas.computer, 'choice-arena-computer')
 
+    // The fountain's frame (Solo and Fountain): the same card with a fountain on its plate, drawn apart,
+    // so brought to the others' size. Round it lies a haze of all but clear specks (alpha under 8), and its
+    // gold and cloth are a shade short of solid (252, 253): the one cleared, the other made solid, or the
+    // arena would show through the plate.
+    const size = { width: 600, height: Math.round((600 * box.height) / box.width) }
+    const fountain = await raw(dir('Golden Dragon Fountain Card Frame'))
+    for (let p = 3; p < fountain.data.length; p += 4) {
+      if (fountain.data[p] < 8) fountain.data[p] = 0
+      else if (fountain.data[p] >= 240) fountain.data[p] = 255
+    }
+    const fountainTrimmed = await fromRaw(fountain).png().trim({ threshold: 1 }).toBuffer()
+    const drawn = await raw(await sharp(fountainTrimmed).resize({ ...size, fit: 'fill' }).png().toBuffer())
+
+    // Its fountain is drawn half again as tall as the other cards' marks (the monitor, the swords, the
+    // people: about 110 tall on a 600-wide card, centred 630 down) and higher on the plate. Cut out (what
+    // is not the plate's dark green cloth, reached from the plate's middle), its place filled from the
+    // cloth round it, and laid back in at their size and height.
+    const MARK = { height: 110, centreX: 300, centreY: 630 }
+    // A plate's mark, on a card at that size: what is not the plate's dark green cloth, reached from the
+    // plate's middle (the largest blob there; the gold rim above it is apart from it, cloth between), and
+    // the pieces apart from it (a drop of the fountain's water, the small stars round Fancy's): any
+    // smaller blob near it.
+    const markOf = (card) => {
+      const isMark = (x, y) => {
+        const i = (y * size.width + x) * 4
+        const [r, g, b, a] = card.data.subarray(i, i + 4)
+        if (a < 128) return false
+        return !(g >= r - 4 && g >= b - 10 && r + g + b < 330)
+      }
+      const visited = new Uint8Array(size.width * size.height)
+      const blobFrom = (sx, sy) => {
+        const blob = []
+        const stack = [[sx, sy]]
+        while (stack.length) {
+          const [x, y] = stack.pop()
+          if (x < 120 || x > 480 || y < 540 || y > 820) continue
+          const i = y * size.width + x
+          if (visited[i] || !isMark(x, y)) continue
+          visited[i] = 1
+          blob.push(i)
+          stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
+        }
+        return blob
+      }
+      const found = []
+      for (let y = 600; y < 720; y += 3) {
+        for (let x = 240; x < 360; x += 3) {
+          const blob = blobFrom(x, y)
+          if (blob.length) found.push(blob)
+        }
+      }
+      const largest = found.reduce((most, blob) => (blob.length > most.length ? blob : most), [])
+      // the others met on the way kept too, when small
+      const pixels = [...largest, ...found.filter((blob) => blob !== largest && blob.length < 1500).flat()]
+      for (let y = 550; y < 740; y++) {
+        for (let x = 200; x < 400; x++) {
+          const blob = blobFrom(x, y)
+          if (blob.length < 1500) pixels.push(...blob)
+        }
+      }
+      const mark = new Uint8Array(size.width * size.height)
+      for (const i of pixels) mark[i] = 1
+      return { mark, pixels, isMark }
+    }
+    // a mark alone, on transparency, cut to its box: solid where it was found, its edge a pixel out half seen
+    const markAlone = async (card, { mark, pixels }) => {
+      const box = { left: size.width, top: size.height, right: 0, bottom: 0 }
+      for (const i of pixels) {
+        const x = i % size.width
+        const y = Math.floor(i / size.width)
+        box.left = Math.min(box.left, x - 1)
+        box.top = Math.min(box.top, y - 1)
+        box.right = Math.max(box.right, x + 1)
+        box.bottom = Math.max(box.bottom, y + 1)
+      }
+      const w = box.right - box.left + 1
+      const h = box.bottom - box.top + 1
+      const alone = Buffer.alloc(w * h * 4)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (box.top + y) * size.width + box.left + x
+          const edge = !mark[i] && [-1, 1, -size.width, size.width].some((d) => mark[i + d])
+          if (!mark[i] && !edge) continue
+          card.data.copy(alone, (y * w + x) * 4, i * 4, i * 4 + 3)
+          alone[(y * w + x) * 4 + 3] = mark[i] ? 255 : 120
+        }
+      }
+      return fromRaw({ data: alone, width: w, height: h }).png().toBuffer()
+    }
+
+    // A plate's mark taken off it, its place filled from the cloth round it (the card changed in place);
+    // the mark itself given back, grown by GROW all round, its shadow left behind
+    const markOut = (card, name, GROW = 16) => {
+      const { mark, pixels: markPixels, isMark } = markOf(card)
+      // grown, to take its soft edge and the shadow it casts on the cloth with it
+      const grown = new Uint8Array(mark.length)
+      const markBox = { left: size.width, top: size.height, right: 0, bottom: 0 }
+      for (const i of markPixels) {
+        const x = i % size.width
+        const y = Math.floor(i / size.width)
+        // never the gold rim above it: only the mark and the cloth round it
+        for (let dy = -GROW; dy <= GROW; dy++) {
+          for (let dx = -GROW; dx <= GROW; dx++) {
+            const j = (y + dy) * size.width + x + dx
+            if (mark[j] || !isMark(x + dx, y + dy)) grown[j] = 1
+          }
+        }
+        markBox.left = Math.min(markBox.left, x - GROW)
+        markBox.top = Math.min(markBox.top, y - GROW)
+        markBox.right = Math.max(markBox.right, x + GROW)
+        markBox.bottom = Math.max(markBox.bottom, y + GROW)
+      }
+      const markWidth = markBox.right - markBox.left + 1
+      const markHeight = markBox.bottom - markBox.top + 1
+      // the mark alone: solid where it was found, fading across the few pixels it was grown by
+      const alone = Buffer.alloc(markWidth * markHeight * 4)
+      for (let y = 0; y < markHeight; y++) {
+        for (let x = 0; x < markWidth; x++) {
+          const i = (markBox.top + y) * size.width + markBox.left + x
+          if (!grown[i]) continue
+          card.data.copy(alone, (y * markWidth + x) * 4, i * 4, i * 4 + 3)
+          // its edge, a pixel out, half seen; its shadow further out is left behind
+          const edge = !mark[i] && [-1, 1, -size.width, size.width].some((d) => mark[i + d])
+          alone[(y * markWidth + x) * 4 + 3] = mark[i] ? 255 : edge ? 120 : 0
+        }
+      }
+      // its place on the plate: each pixel the cloth round it, weighed by how near (never the gold rim
+      // above it, where the dragon's head comes close), so it closes over smoothly with no seam, and
+      // then the cloth's grain over that, drawn from the grain of the cloth round it
+      const known = new Uint8Array(grown.length)
+      for (let i = 0; i < known.length; i++) {
+        if (!grown[i] && !isMark(i % size.width, Math.floor(i / size.width))) known[i] = 1
+      }
+      const around = []
+      for (let i = 0; i < grown.length; i++) {
+        if (!known[i]) continue
+        const x = i % size.width
+        const y = Math.floor(i / size.width)
+        let near = false
+        for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2 && !near; dx++) near = grown[(y + dy) * size.width + x + dx] === 1
+        if (near) around.push([x, y, card.data[i * 4], card.data[i * 4 + 1], card.data[i * 4 + 2]])
+      }
+      if (!around.length) throw new Error(`${name}'s mark: no cloth round it`)
+      // the grain: each pixel less the mean of the 9 x 9 round it, over the cloth near the mark
+      const R = 4
+      const grain = []
+      for (let y = markBox.top - 30; y <= markBox.bottom + 30; y++) {
+        for (let x = markBox.left - 30; x <= markBox.right + 30; x++) {
+          const i = y * size.width + x
+          if (x < R || y < R || x >= size.width - R || y >= size.height - R || !known[i]) continue
+          const mean = [0, 0, 0]
+          let count = 0
+          for (let dy = -R; dy <= R; dy++) {
+            for (let dx = -R; dx <= R; dx++) {
+              const j = i + dy * size.width + dx
+              if (!known[j]) continue
+              for (let c = 0; c < 3; c++) mean[c] += card.data[j * 4 + c]
+              count++
+            }
+          }
+          if (count <= 60) continue
+          // the grain only: a speck that stands out (a glint, a drop of water) is not the cloth's
+          const speck = [0, 1, 2].map((c) => card.data[i * 4 + c] - mean[c] / count)
+          if (speck.every((v) => Math.abs(v) < 14)) grain.push(speck)
+        }
+      }
+      let seed = 7
+      const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+      for (let i = 0; i < grown.length; i++) {
+        if (!grown[i]) continue
+        const x = i % size.width
+        const y = Math.floor(i / size.width)
+        const sum = [0, 0, 0]
+        let weight = 0
+        for (const [ax, ay, r, g, b] of around) {
+          const d2 = (ax - x) ** 2 + (ay - y) ** 2
+          const w = 1 / (d2 * d2)
+          sum[0] += r * w
+          sum[1] += g * w
+          sum[2] += b * w
+          weight += w
+        }
+        const speck = grain.length ? grain[Math.floor(random() * grain.length)] : [0, 0, 0]
+        for (let c = 0; c < 3; c++) card.data[i * 4 + c] = Math.max(0, Math.min(255, Math.round(sum[c] / weight + speck[c] * 0.6)))
+      }
+      return { alone, markWidth, markHeight }
+    }
+    const GROW = 16
+    const { alone, markWidth, markHeight } = markOut(drawn, 'the fountain', GROW)
+    const scale = MARK.height / (markHeight - 2 * GROW)
+    const smaller = await fromRaw({ data: alone, width: markWidth, height: markHeight })
+      .resize({ width: Math.round(markWidth * scale), height: Math.round(markHeight * scale) })
+      .png()
+      .toBuffer({ resolveWithObject: true })
+    console.log(`  the fountain's mark: ${markWidth - 2 * GROW}x${markHeight - 2 * GROW}, laid back in at ${Math.round(scale * 100)}%`)
+    const fountainFrame = await raw(
+      await fromRaw(drawn)
+        .composite([
+          {
+            input: smaller.data,
+            left: Math.round(MARK.centreX - smaller.info.width / 2),
+            top: Math.round(MARK.centreY - smaller.info.height / 2),
+          },
+        ])
+        .png()
+        .toBuffer(),
+    )
+    await twice(fromRaw(fountainFrame), 'choice-frame-fountain')
+
+    // The marks alone, for the row under the cards that says which modes are on: Standard's monitor and
+    // the fountain, as they are on their plates. Shown about 40px tall: 120 is 3x
+    const machineCard = await raw(await fromRaw({ data: monitor, width, height }).extract(box).resize(size).png().toBuffer())
+    for (const [card, name] of [[machineCard, 'standard'], [fountainFrame, 'fountain']]) {
+      const alone = await markAlone(card, markOf(card))
+      await twice(sharp(alone).resize({ height: 120 }), `choice-mark-${name}`)
+    }
+
+    // Fancy (designs/art/fancy-card.png): the card painted whole, its colourful dragons in the window and
+    // its sparkle on the plate, on transparency. The sparkle is drawn larger than the other marks: cut out,
+    // its place filled from the cloth, and laid back in at their size and height, as the fountain is.
+    const fancy = await raw(src('fancy-card'))
+    for (let p = 3; p < fancy.data.length; p += 4) {
+      if (fancy.data[p] < 8) fancy.data[p] = 0
+      else if (fancy.data[p] >= 240) fancy.data[p] = 255
+    }
+    const fancyTrimmed = await fromRaw(fancy).png().trim({ threshold: 1 }).toBuffer()
+    const fancyCard = await raw(await sharp(fancyTrimmed).resize({ ...size, fit: 'fill' }).png().toBuffer())
+    const sparkle = markOut(fancyCard, 'Fancy', GROW)
+    // it is wider than tall: as tall as the others, or as wide as the monitor is (about 130), whichever is less
+    const sparkleScale = Math.min(MARK.height / (sparkle.markHeight - 2 * GROW), 130 / (sparkle.markWidth - 2 * GROW))
+    const sparkleSmaller = await fromRaw({ data: sparkle.alone, width: sparkle.markWidth, height: sparkle.markHeight })
+      .resize({ width: Math.round(sparkle.markWidth * sparkleScale), height: Math.round(sparkle.markHeight * sparkleScale) })
+      .png()
+      .toBuffer({ resolveWithObject: true })
+    console.log(`  Fancy's sparkle: ${sparkle.markWidth - 2 * GROW}x${sparkle.markHeight - 2 * GROW}, laid back in at ${Math.round(sparkleScale * 100)}%`)
+    const fancyWhole = await raw(
+      await fromRaw(fancyCard)
+        .composite([
+          {
+            input: sparkleSmaller.data,
+            left: Math.round(MARK.centreX - sparkleSmaller.info.width / 2),
+            top: Math.round(MARK.centreY - sparkleSmaller.info.height / 2),
+          },
+        ])
+        .png()
+        .toBuffer(),
+    )
+    await twice(fromRaw(fancyWhole), 'choice-card-fancy')
+    await twice(sharp(await markAlone(fancyWhole, markOf(fancyWhole))).resize({ height: 120 }), 'choice-mark-fancy')
+
+    // a frame's window: the clear pixels not reached from outside the card, as a box
+    const windowOf = (frame) => {
+      const { data, width: w, height: h } = frame
+      const outside = new Uint8Array(w * h)
+      const flood = [[0, 0]]
+      while (flood.length) {
+        const [x, y] = flood.pop()
+        if (x < 0 || y < 0 || x >= w || y >= h) continue
+        const i = y * w + x
+        if (outside[i] || data[i * 4 + 3] >= 128) continue
+        outside[i] = 1
+        flood.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
+      }
+      const open = { left: w, top: h, right: 0, bottom: 0 }
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x
+          if (outside[i] || data[i * 4 + 3] >= 128) continue
+          open.left = Math.min(open.left, x)
+          open.top = Math.min(open.top, y)
+          open.right = Math.max(open.right, x)
+          open.bottom = Math.max(open.bottom, y)
+        }
+      }
+      return { left: open.left, top: open.top, width: open.right - open.left + 1, height: open.bottom - open.top + 1 }
+    }
+    // a picture laid into the fountain frame's window, cut to cover it, and solid a few pixels past it,
+    // under the frame, so its edge leaves no gap
+    const inWindow = windowOf(fountainFrame)
+    const BLEED = 4
+    const into = { left: inWindow.left - BLEED, top: inWindow.top - BLEED, width: inWindow.width + 2 * BLEED, height: inWindow.height + 2 * BLEED }
+    console.log(`  the fountain frame's window: ${inWindow.width}x${inWindow.height} at ${inWindow.left},${inWindow.top}`)
+    const intoWindow = async (picture, name) => {
+      const scene = await sharp(picture).resize({ width: into.width, height: into.height, fit: 'cover' }).ensureAlpha().raw().toBuffer()
+      const arena = Buffer.alloc(size.width * size.height * 4)
+      for (let y = 0; y < into.height; y++) {
+        scene.copy(arena, ((into.top + y) * size.width + into.left) * 4, y * into.width * 4, (y + 1) * into.width * 4)
+      }
+      await twice(fromRaw({ data: arena, ...size }), name)
+    }
+
+    // Solo's arena: its painting, a dragon alone at the board
+    await intoWindow(dir('solo'), 'choice-arena-solo')
+
+    // Fountain's arena, for now: its painting (designs/art/cards/fountain.png), two dragons at a fountain,
+    // the middle of it, where they and the fountain are
+    await intoWindow(join(SRC, 'cards', 'fountain.png'), 'choice-arena-fountain')
+
     // Vs. Player (two dragons arm wrestling), Create and Join, each painted whole (frame, scene and
     // mark in one, no dragon to stand apart): cut to their frame and brought to the others' size (they
     // are within a pixel or two of its shape). Round them lies a haze of all but clear specks (alpha
     // under 8): cleared first, or the cut would take it for the card.
-    const size = { width: 600, height: Math.round((600 * box.height) / box.width) }
     for (const [name, file] of [['player', 'arm-wrestling'], ['create', 'create'], ['join', 'join']]) {
       const image = await raw(dir(file))
       for (let p = 3; p < image.data.length; p += 4) if (image.data[p] < 8) image.data[p] = 0
