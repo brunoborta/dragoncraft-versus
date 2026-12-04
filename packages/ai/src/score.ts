@@ -1,5 +1,6 @@
-import { DECK, HAND_SIZE, bankedReputation } from '@dcv/engine'
+import { DECK, HAND_SIZE, bankedReputation, blockedHex } from '@dcv/engine'
 import type { Board, GameState, Seat, ShopCard } from '@dcv/engine'
+import { coinWorth, fountainThreat, fountainWorth, openPurchase, soloStanding } from './modes.js'
 import { outlookScan, scanBoard, servesScan, type BoardScan, type Outlook } from './patterns.js'
 
 /**
@@ -96,6 +97,12 @@ function threatValue(scan: BoardScan, state: GameState, seat: Seat): number {
   return (served * handCount) / unseen
 }
 
+/** Everything a mode adds to what a seat is worth: nothing, in a standard game. */
+function modeValue(scan: BoardScan, state: GameState, seat: Seat): number {
+  if (!state.mode) return 0
+  return fountainWorth(scan, state, seat) + soloStanding(state) + openPurchase(state)
+}
+
 /**
  * What `seat` is worth right now, in reputation: banked, plus coins at their
  * true end-game value, plus credit for cards the board is already serving.
@@ -103,9 +110,8 @@ function threatValue(scan: BoardScan, state: GameState, seat: Seat): number {
  */
 export function positionScore(state: GameState, seat: Seat): number {
   const player = state.players[seat]
-  return (
-    bankedReputation(player) + player.coins + handValue(scanBoard(state.board), state, seat)
-  )
+  const scan = scanBoard(state.board, blockedHex(state))
+  return bankedReputation(player) + coinWorth(state, player) + handValue(scan, state, seat) + modeValue(scan, state, seat)
 }
 
 export function opponentThreat(state: GameState, seat: Seat): number {
@@ -121,12 +127,13 @@ export function opponentThreat(state: GameState, seat: Seat): number {
  * pruning.
  */
 export function leafScore(state: GameState, seat: Seat): number {
-  const scan = scanBoard(state.board)
+  const scan = scanBoard(state.board, blockedHex(state))
   const player = state.players[seat]
-  return (
+  const standing =
     bankedReputation(player) +
-    player.coins +
+    coinWorth(state, player) +
     handValue(scan, state, seat) -
     THREAT * threatValue(scan, state, seat)
-  )
+  if (!state.mode) return standing
+  return standing + modeValue(scan, state, seat) - THREAT * fountainThreat(scan, state)
 }

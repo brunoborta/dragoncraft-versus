@@ -1,4 +1,5 @@
 export type { Difficulty, Strategy } from './types.js'
+export { draftPick, fancyTastes } from './draft.js'
 export { easy } from './easy.js'
 export { medium } from './medium.js'
 export { hard } from './hard.js'

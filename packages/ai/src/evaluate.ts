@@ -1,5 +1,6 @@
-import { BOARD, bankedReputation, canReceive, canScore, single, wouldComplete } from '@dcv/engine'
+import { BOARD, bankedReputation, blockedHex, canReceive, canScore, single, wouldComplete } from '@dcv/engine'
 import type { Board, GameState, Seat, ShopCard } from '@dcv/engine'
+import { coinWorth, fountainWorth, soloStanding } from './modes.js'
 import { outlookScan, scanBoard, type BoardScan } from './patterns.js'
 
 /**
@@ -40,12 +41,13 @@ export function evaluateWith(scan: BoardScan, state: GameState, seat: Seat): num
     else if (how === 'close') close += card.reputation
   }
 
-  return (
+  const standard =
     bankedReputation(player) * SCORED_WEIGHT +
     ready * READY_WEIGHT +
-    close * CLOSE_WEIGHT +
-    player.coins
-  )
+    close * CLOSE_WEIGHT
+  // Medium sells a coin for a tenth of its worth, here as everywhere: it is what makes it Medium
+  if (!state.mode) return standard + player.coins
+  return standard + coinWorth(state, player) + fountainWorth(scan, state, seat) * READY_WEIGHT + soloStanding(state) * CLOSE_WEIGHT
 }
 
 /**
@@ -54,5 +56,5 @@ export function evaluateWith(scan: BoardScan, state: GameState, seat: Seat): num
  * placement away is worth a little. Coins count because they score at the end.
  */
 export function evaluate(state: GameState, seat: Seat): number {
-  return evaluateWith(scanBoard(state.board), state, seat)
+  return evaluateWith(scanBoard(state.board, blockedHex(state)), state, seat)
 }

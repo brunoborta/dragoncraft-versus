@@ -22,7 +22,7 @@ const NOISE = 45
  * then ignoring it at random gives a player something that builds towards
  * patterns and then fumbles them, which is both beatable and worth beating.
  *
- * Scoring is never fumbled: leaving a finished card in hand reads as a bug
+ * Scoring is never fumbled, a fountain card included: leaving a finished card in hand reads as a bug
  * rather than as a weak opponent.
  */
 export const easy: Strategy = {
@@ -30,7 +30,7 @@ export const easy: Strategy = {
   chooseAction(view, actions, rng) {
     if (actions.length === 0) throw new Error('chooseAction called with no legal actions')
 
-    const scoring = actions.filter((action) => action.type === 'scoreCard')
+    const scoring = actions.filter((action) => action.type === 'scoreCard' || action.type === 'claimFountain')
     if (scoring.length > 0) {
       const choice = pick(scoring, rng)
       return { action: choice.item, rng: choice.rng }

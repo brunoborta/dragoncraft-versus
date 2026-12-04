@@ -1,5 +1,5 @@
 import { BOARD, DRAGON_TYPES, MAX_STACK, add, key, onBoard, rotations } from '@dcv/engine'
-import type { Board, DragonType, ShopCard, Token } from '@dcv/engine'
+import type { Board, DragonType, Hex, ShopCard, Token } from '@dcv/engine'
 
 /**
  * Pattern matching for the search, rebuilt around integers.
@@ -29,7 +29,11 @@ BOARD.forEach((hex, i) => INDEX_OF.set(key(hex), i))
 const TYPE_BIT = new Map<DragonType, number>()
 DRAGON_TYPES.forEach((type, i) => TYPE_BIT.set(type, 1 << i))
 
+/** Buddy: every type at once. */
+const WILD = (1 << DRAGON_TYPES.length) - 1
+
 function maskOf(token: Token): number {
+  if (token.kind === 'buddy') return WILD
   if (token.kind === 'single') return TYPE_BIT.get(token.type) ?? 0
   return (TYPE_BIT.get(token.types[0]) ?? 0) | (TYPE_BIT.get(token.types[1]) ?? 0)
 }
@@ -74,7 +78,8 @@ export type BoardScan = {
   open: Uint8Array
 }
 
-export function scanBoard(board: Board): BoardScan {
+/** `blocked`: the fountain's space, which holds nothing and takes nothing. */
+export function scanBoard(board: Board, blocked: Hex | null = null): BoardScan {
   const tops = new Int32Array(BOARD.length)
   const open = new Uint8Array(BOARD.length).fill(1)
 
@@ -87,11 +92,37 @@ export function scanBoard(board: Board): BoardScan {
     if (stack.length >= MAX_STACK) open[index] = 0
   }
 
+  if (blocked) open[INDEX_OF.get(key(blocked)) ?? -1] = 0
+
   return { tops, open }
+}
+
+/**
+ * How many placements the board is from serving a card, at best: 0 when it is
+ * served, `Infinity` when every place it fits has a gap that takes no token.
+ * For a card of any size. The two questions below are this one for the shop
+ * cards' three spaces, written out, because they are asked a thousand times
+ * more often.
+ */
+export function missingScan(scan: BoardScan, card: ShopCard): number {
+  const places = placementsOf(card)
+  const stride = card.pattern.length * 2
+  const { tops, open } = scan
+  let best = Infinity
+  for (let i = 0; i < places.length; i += stride) {
+    let missing = 0
+    for (let j = i; j < i + stride; j += 2) {
+      if ((tops[places[j]] & places[j + 1]) !== 0) continue
+      missing += open[places[j]] === 1 ? 1 : Infinity
+    }
+    if (missing < best) best = missing
+  }
+  return best
 }
 
 /** Is the card's pattern on the board right now? */
 export function servesScan(scan: BoardScan, card: ShopCard): boolean {
+  if (card.pattern.length !== 3) return missingScan(scan, card) === 0
   const places = placementsOf(card)
   const { tops } = scan
   for (let i = 0; i < places.length; i += 6) {

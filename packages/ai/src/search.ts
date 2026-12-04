@@ -1,5 +1,6 @@
-import { actionKey, applyAction, determinize, legalActions, shuffle } from '@dcv/engine'
+import { actionKey, determinize, legalActions, shuffle } from '@dcv/engine'
 import type { Action, GameState, PlayerView, RngState, Seat } from '@dcv/engine'
+import { endsTurn, outcomes, shortlist } from './modes.js'
 import { leafScore, positionScore } from './score.js'
 
 export type SearchConfig = {
@@ -32,7 +33,7 @@ function best<T>(items: readonly T[], count: number, scoreOf: (item: T) => numbe
  * returns the first move of the best line it found, so a placement is judged
  * by the turn it leads to rather than by the half-finished position it leaves.
  *
- * `endTurn` is never applied: the state in front of it is the last one that
+ * Ending the turn is never applied: the state in front of it is the last one that
  * rests on facts rather than on guesses, because ending a turn refreshes the
  * hand from a deck whose order we invented.
  */
@@ -45,9 +46,10 @@ function searchFromGuess(
   const leaves: Node[] = []
   let frontier: Node[] = []
 
-  for (const action of rootActions.slice(0, config.candidateCap)) {
-    if (action.type === 'endTurn') leaves.push({ state: root, first: action })
-    else frontier.push({ state: applyAction(root, action), first: action })
+  const rate = (_: unknown, state: GameState) => positionScore(state, seat)
+  for (const action of shortlist(root, rootActions, rate).slice(0, config.candidateCap)) {
+    if (endsTurn(action)) leaves.push({ state: root, first: action })
+    else for (const state of outcomes(root, action, rate)) frontier.push({ state, first: action })
   }
 
   for (let depth = 0; depth < config.maxDepth && frontier.length > 0; depth++) {
@@ -60,15 +62,15 @@ function searchFromGuess(
       }
 
       const options = legalActions(node.state)
-      const open = options.filter((action) => action.type !== 'endTurn')
+      const open = options.filter((action) => !endsTurn(action))
       // Where stopping is legal, stopping is a line in its own right: this is
       // what lets the search compare "score this card and stop" against
       // "spend a coin first".
       if (open.length < options.length) leaves.push(node)
       if (open.length === 0) continue
 
-      for (const action of open.slice(0, config.candidateCap)) {
-        grown.push({ state: applyAction(node.state, action), first: node.first })
+      for (const action of shortlist(node.state, open, rate).slice(0, config.candidateCap)) {
+        for (const state of outcomes(node.state, action, rate)) grown.push({ state, first: node.first })
       }
     }
 

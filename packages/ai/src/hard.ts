@@ -1,3 +1,4 @@
+import { pick } from '@dcv/engine'
 import { searchTurn, type SearchConfig } from './search.js'
 import type { Strategy } from './types.js'
 
@@ -26,6 +27,11 @@ export const HARD_CONFIG: SearchConfig = {
 export const hard: Strategy = {
   level: 'hard',
   chooseAction(view, actions, rng) {
+    // nothing is dealt yet to judge a fancy by
+    if (actions[0]?.type === 'pickFancy') {
+      const choice = pick(actions, rng)
+      return { action: choice.item, rng: choice.rng }
+    }
     return searchTurn(view, actions, rng, HARD_CONFIG)
   },
 }
