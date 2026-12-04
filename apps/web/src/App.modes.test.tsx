@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.js'
+import { MODE_PARTS } from '@dcv/engine'
 import { FANCY_TEXT, MODES } from './game/modes.js'
 
 function pick(name: string) {
@@ -15,8 +16,11 @@ function start(mode: 'fancy' | 'fountain' | 'fancy-fountain' | 'solo', seed: num
   if (mode === 'solo') pick(MODES.solo.name)
   else {
     pick('Vs. Computer')
-    pick(MODES[mode].name)
     pick('Easy')
+    // the mode is Standard with what it adds turned on, and Start starts it
+    if (MODE_PARTS[mode].fancy) pick(MODES.fancy.name)
+    if (MODE_PARTS[mode].fountain) pick(MODES.fountain.name)
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
   }
   return rendered
 }
@@ -103,24 +107,66 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers())
 
 describe('the menu', () => {
-  it('offers Solo beside the two opponents, and Standard, Fancy, Fountain and the two together against the machine', () => {
+  const names = () => [...document.querySelectorAll('.choice-name')].map((name) => name.textContent)
+  const card = (name: string) => screen.getByText(name, { selector: '.choice-name' }).closest('button') as HTMLButtonElement
+  /** What the row under the cards shows lit, by name. */
+  const summary = () => [...document.querySelectorAll('.mode-summary [data-on]')].map((medal) => medal.getAttribute('aria-label'))
+
+  function atModes() {
     render(<App seed={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Play' }))
-    const names = () => [...document.querySelectorAll('.choice-name')].map((name) => name.textContent)
-    expect(names()).toEqual(['Vs. Computer', 'Vs. Player', 'Solo'])
     pick('Vs. Computer')
-    expect(names()).toEqual(['Standard', 'Fancy', 'Fountain', 'Fancy Fountain'])
-    pick('Fountain')
+    pick('Easy')
+  }
+
+  it('offers Solo beside the two opponents, and against the machine the difficulty, then Standard with Fancy and Fountain to add', () => {
+    render(<App seed={2} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    expect(names()).toEqual(['Solo', 'Vs. Computer', 'Vs. Player'])
+    pick('Vs. Computer')
     expect(names()).toEqual(['Easy', 'Medium', 'Hard'])
+    pick('Easy')
+    expect(screen.getByText('Choose game mode')).toBeDefined()
+    expect(names()).toEqual(['Standard', 'Fancy', 'Fountain'])
+    // and Start is the game
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(screen.getByText('Choose where to place the token')).toBeDefined()
+  })
+
+  it('has Standard always on, and Fancy and Fountain turned on and off by a tap', () => {
+    atModes()
+    expect(card('Standard').getAttribute('aria-pressed')).toBe('true')
+    expect(card('Fancy').getAttribute('aria-pressed')).toBe('false')
+    expect(card('Fountain').getAttribute('aria-pressed')).toBe('false')
+    expect(summary()).toEqual(['Standard'])
+    // Standard cannot be turned off
+    pick('Standard')
+    expect(card('Standard').getAttribute('aria-pressed')).toBe('true')
+    pick('Fancy')
+    expect(card('Fancy').getAttribute('aria-pressed')).toBe('true')
+    pick('Fountain')
+    expect(summary()).toEqual(['Standard', 'Fancy', 'Fountain'])
+    pick('Fancy')
+    expect(card('Fancy').getAttribute('aria-pressed')).toBe('false')
+    expect(summary()).toEqual(['Standard', 'Fountain'])
+  })
+
+  it('keeps what was turned on through Back to the difficulty and on again', () => {
+    atModes()
+    pick('Fountain')
     fireEvent.click(screen.getByLabelText('Back'))
-    // back on the card that was picked
-    expect($('button[aria-current="true"]')?.textContent).toContain('Fountain')
+    expect(names()).toEqual(['Easy', 'Medium', 'Hard'])
+    pick('Medium')
+    expect(card('Fountain').getAttribute('aria-pressed')).toBe('true')
+    expect(summary()).toEqual(['Standard', 'Fountain'])
   })
 
   it('a standard game shows nothing of the modes', () => {
     render(<App seed={2} />)
     fireEvent.click(screen.getByRole('button', { name: 'Play' }))
-    for (const name of ['Vs. Computer', 'Standard', 'Easy']) pick(name)
+    pick('Vs. Computer')
+    pick('Easy')
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect($('.table-medal, .oracle-cards, .fountain-drawer, .solo-plate, .fountain-piece, .fancy-draft')).toBeNull()
     expect(screen.getByText('Choose where to place the token')).toBeDefined()
   })

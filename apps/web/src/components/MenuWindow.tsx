@@ -6,6 +6,7 @@ import { Picture, frontArt } from './Picture.js'
 export const LOGO = frontArt('logo')
 export const BANNER = frontArt('choice-banner')
 export const FLOOR = frontArt('choice-floor')
+export const BACK = frontArt('menu-back')
 const PLATE = frontArt('menu-play-plate')
 const CLAWS = Object.fromEntries((['tl', 'tr', 'bl', 'br'] as const).map((corner) => [corner, frontArt(`menu-play-claw-${corner}`)]))
 
@@ -135,7 +136,7 @@ export function MenuWindow({
       {/* the stone floor the window stands on, its barrels and crates at the ends */}
       <Picture art={FLOOR} className="choice-floor" />
       <button type="button" className="choice-back" aria-label={backLabel} onClick={onBack}>
-        ←
+        <Picture art={BACK} />
       </button>
       <div key={stage} className="choice-stage">
         <h2 className="choice-banner">

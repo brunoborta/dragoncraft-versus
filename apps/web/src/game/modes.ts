@@ -22,10 +22,10 @@ export type ModeText = {
 
 export const MODES: Record<GameMode, ModeText> = {
   standard: { name: 'Standard', effect: 'The game as you know it' },
-  fancy: { name: 'Fancy', effect: 'Each player picks a fancy dragon that changes the game for both' },
-  fountain: { name: 'Fountain', effect: 'Race for six shared cards, around a fountain that blocks the board' },
-  'fancy-fountain': { name: 'Fancy Fountain', effect: 'The two of them in one game' },
-  solo: { name: 'Solo', effect: 'Claim all six fountain cards before the coins, the deck or the bag run out' },
+  fancy: { name: 'Fancy', effect: 'Dragons that bend the rules' },
+  fountain: { name: 'Fountain', effect: 'Race for six shared cards' },
+  'fancy-fountain': { name: 'Fancy Fountain', effect: 'Both twists in one game' },
+  solo: { name: 'Solo', effect: 'Claim all six fountain cards' },
 }
 
 /** The two kinds of fancy, as their card says it. */

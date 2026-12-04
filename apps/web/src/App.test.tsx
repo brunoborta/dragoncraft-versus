@@ -14,8 +14,13 @@ function pick(name: string) {
 function choose(mode: 'Vs. Computer' | 'Vs. Player') {
   fireEvent.click(screen.getByRole('button', { name: 'Play' }))
   pick(mode)
-  // against the machine the next window asks which game
-  if (mode === 'Vs. Computer') pick('Standard')
+}
+
+/** Against the machine: how hard it plays, then the game as it opens (Standard), and Start. */
+function vsComputer(level: 'Easy' | 'Medium' | 'Hard') {
+  choose('Vs. Computer')
+  pick(level)
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }))
 }
 
 /** Back at the front door, with Play to press. */
@@ -30,8 +35,7 @@ describe('App', () => {
    */
   function startGame(level: 'Easy' | 'Medium' | 'Hard' = 'Easy') {
     const rendered = render(<App seed={2} />)
-    choose('Vs. Computer')
-    pick(level)
+    vsComputer(level)
     return rendered
   }
 
@@ -136,8 +140,7 @@ describe('App', () => {
 
   it('jumps to a finished game you won, one you lost, and one that ended level', () => {
     render(<App seed={2} debug />)
-    choose('Vs. Computer')
-    pick('Easy')
+    vsComputer('Easy')
 
     fireEvent.click(screen.getByText('Win now'))
     expect(screen.getByText('You win')).toBeDefined()
@@ -151,8 +154,7 @@ describe('App', () => {
 
   it("puts the token asked for in your hand from the debug panel, and only while one is there to swap", () => {
     render(<App seed={2} debug />)
-    choose('Vs. Computer')
-    pick('Easy')
+    vsComputer('Easy')
     for (const label of ['Iron', 'Plant']) {
       fireEvent.click(screen.getByRole('button', { name: `Hold ${label}` }))
       expect(screen.getByRole('img', { name: new RegExp(`^Your token: ${label}`) })).toBeDefined()
@@ -164,8 +166,7 @@ describe('App', () => {
 
   it('plays again against the same opponent, on a fresh seed, without asking anything', () => {
     render(<App seed={2} debug />)
-    choose('Vs. Computer')
-    pick('Easy')
+    vsComputer('Easy')
     fireEvent.click(screen.getByText('Win now'))
     expect(screen.getByText('You win')).toBeDefined()
 
@@ -213,8 +214,7 @@ describe('App', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     try {
       render(<App />)
-      choose('Vs. Computer')
-      pick('Easy')
+      vsComputer('Easy')
       expect(screen.getByText('Seed 500000')).toBeDefined()
     } finally {
       random.mockRestore()
@@ -530,8 +530,7 @@ describe('App', () => {
 
       expect(atFrontDoor()).toBeDefined()
       // a new game is a new game: the seed it was pinned to does not come back
-      choose('Vs. Computer')
-      pick('Easy')
+      vsComputer('Easy')
       expect(screen.getByText('Seed 123456')).toBeDefined()
       expect(screen.queryByRole('dialog', { name: 'Final score' })).toBeNull()
     } finally {
@@ -574,13 +573,14 @@ describe('App online', () => {
     globalThis.localStorage?.clear()
   })
 
-  it('asks for the mode first, then the difficulty, with a way back', () => {
+  it('asks for the difficulty first, then the mode, with a way back', () => {
     render(<App seed={2} server="ws://test" />)
     expect(screen.queryByText('Easy')).toBeNull()
     choose('Vs. Computer')
-    expect(screen.getByText('Hard')).toBeDefined()
-    fireEvent.click(screen.getByLabelText('Back'))
+    pick('Hard')
     expect(screen.getByText('Standard')).toBeDefined()
+    fireEvent.click(screen.getByLabelText('Back'))
+    expect(screen.getByText('Hard')).toBeDefined()
     fireEvent.click(screen.getByLabelText('Back'))
     expect(screen.getByText('Vs. Player')).toBeDefined()
     // and one more Back is the front door

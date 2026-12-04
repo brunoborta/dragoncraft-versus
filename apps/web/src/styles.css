@@ -1933,7 +1933,26 @@ body {
 
 /* Tutorial and the settings: the painted octagons */
 .menu-round { flex: none; width: 76px; aspect-ratio: 1; }
-.menu-round img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.45)); }
+.menu-round img, .menu-settings img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.45)); }
+/* the settings in Play's windows: top right, across from Back, coming and going with the window */
+.menu-settings {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: 8px;
+  width: 52px;
+  aspect-ratio: 1;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  animation: menu-settings-in 300ms ease both;
+  transition: transform var(--t-tap) ease, opacity 200ms ease;
+}
+.menu-settings:active { transform: scale(0.95); }
+.menu-settings[data-closing] { opacity: 0; }
+@keyframes menu-settings-in {
+  from { opacity: 0; }
+}
 
 /* until its pictures are in, the entrance holds on its first frame: nothing drops in over nothing */
 .menu-scene[data-waiting] .menu-scene-frame,
@@ -1945,7 +1964,7 @@ body {
 .menu-scene-backdrop { background: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-logo-art, .menu-scene-frame, .menu-actions > button, .play-plate, .play-claw, .play-shine { animation: none; }
+  .menu-logo-art, .menu-scene-frame, .menu-actions > button, .menu-settings, .play-plate, .play-claw, .play-shine { animation: none; }
   .menu-logo-dust { animation: none; opacity: 0; }
   .menu-logo, .menu-actions, .menu-scene-frame::after { transition: none; }
   .choice-card, .choice-banner, .choice-note, .choice-floor, .menu-choice[data-closing] .choice-floor { animation: none; }
@@ -2035,20 +2054,21 @@ body {
   scrollbar-width: none;
   padding: calc(var(--logo-away-top) + var(--logo-w) * 402 / 900 * var(--logo-away-scale)) 12px max(20px, env(safe-area-inset-bottom));
 }
+/* Back, the painted octagon with its arrow: top left, across from the settings, the same size */
 .choice-back {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  left: 10px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 2px solid var(--brass-400);
-  background: rgb(19 38 29 / 0.85);
-  color: var(--brass-200);
-  font: inherit;
-  font-size: 20px;
+  top: max(8px, env(safe-area-inset-top));
+  left: 8px;
+  width: 52px;
+  aspect-ratio: 1;
+  border: 0;
+  padding: 0;
+  background: none;
   cursor: pointer;
+  transition: transform var(--t-tap) ease;
 }
+.choice-back:active { transform: scale(0.95); }
+.choice-back img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.45)); }
 /* one column, as wide as the window (not the screen: the scene may be narrower than it) */
 .choice-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
 /* the banner, unrolled: the painted scroll, the title on its band (centred 30% down the picture) */
@@ -2226,6 +2246,56 @@ body {
   line-height: 1.25;
   color: #c9d4cc;
 }
+/*
+ * Vs. Computer's window: Standard, and the modes that add to it, turned on and off. An off card is
+ * dimmed; an on one keeps its light and wears a badge at its top corner, a lock on Standard (always on)
+ * and a tick on the rest. Under the cards the row of their marks says what the game will be, and Start
+ * (Play's plate, without its fire or its entrance) goes on. The cards are a little smaller to make room.
+ */
+.choice-carousel[data-stage='variant'] .choice-track { width: min(52%, 210px, (100dvh - 450px) * 876 / 1431); }
+/* dimmed inside (the card's own filter is its deal and its glow in front) */
+.choice-card[aria-pressed] :is(.choice-layer, .choice-dragon, .choice-text) { transition: filter 220ms ease; }
+.choice-card[aria-pressed='false'] :is(.choice-layer, .choice-dragon, .choice-text) { filter: brightness(0.5) saturate(0.4); }
+.choice-badge {
+  position: absolute;
+  top: 6%;
+  right: 4%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 15cqw;
+  height: 15cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3d7a4a, #123a20 70%);
+  border: 0.9cqw solid #e2b04f;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
+  color: #ffe6a0;
+}
+.choice-badge svg { width: 60%; height: 60%; }
+.choice-badge[data-locked] { background: radial-gradient(circle at 35% 30%, #6b5a3a, #2c2414 70%); }
+.mode-summary { display: flex; justify-content: center; gap: 14px; margin-top: 2px; }
+.mode-medal {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #24553a, #0b2616 72%);
+  border: 2px solid #8a6a2c;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
+  opacity: 0.35;
+  filter: grayscale(0.8);
+  transition: opacity 220ms ease, filter 220ms ease, border-color 220ms ease;
+}
+.mode-medal[data-on] { opacity: 1; filter: none; border-color: #e2b04f; box-shadow: 0 2px 6px rgb(0 0 0 / 0.6), 0 0 10px rgb(255 200 90 / 0.45); }
+/* each mark in the middle of its medal, whatever its shape: the box set, the picture fitted into it */
+.mode-medal img { position: absolute; inset: 15%; width: 70%; height: 70%; object-fit: contain; }
+.mode-start { position: relative; isolation: isolate; flex: none; width: min(52%, 200px); margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+/* Start does not drop in or close its claws as Play does, but light runs across its gold as across Play's */
+.mode-start :is(.play-plate, .play-claw) { animation: none; }
+.mode-start .play-shine { animation-delay: 0.8s; }
+
+/* the first two windows' lines are short: kept narrow and broken in the middle, clear of the plate's leaves */
+.choice-carousel:is([data-stage='mode'], [data-stage='variant']) .choice-effect { max-width: 62%; text-wrap: balance; }
 
 /* the floor the cards stand on, at the foot of the screen */
 .choice-floor {

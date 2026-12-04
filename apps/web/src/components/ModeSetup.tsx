@@ -1,4 +1,5 @@
 import type { Difficulty } from '@dcv/ai'
+import { MODE_PARTS } from '@dcv/engine'
 import type { GameMode } from '@dcv/engine'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
@@ -8,19 +9,31 @@ import { loadTableOptions, saveTableOptions, tableOptionsOf } from '../game/sett
 import type { GameOptions, TableOptions } from '../game/settings.js'
 import { COMETS_LEAVE_MS, CardSparks, FireRing } from './FireFx.js'
 import { MenuScene } from './MenuScene.js'
-import { BANNER, FLOOR, MenuLogo, MenuWindow, PlateButton } from './MenuWindow.js'
+import { BACK, BANNER, FLOOR, MenuLogo, MenuWindow, PlateButton } from './MenuWindow.js'
 import { PIN_LENGTH } from './pin.js'
 import { PinBoxes, Portal } from './Portal.js'
 import { ANIMATIONS_OFF, useReducedMotion } from '../motion.js'
 import { Picture, frontArt } from './Picture.js'
 import type { Art } from './Picture.js'
 import { SettingsDialog } from './SettingsDialog.js'
+import { CheckIcon, LockIcon } from './icons.js'
 import { playSound } from '../sound/audio.js'
 import { STEPS } from '../sound/samples.js'
 
-/** The modes played against the machine, in the order their cards are dealt. */
+/** The modes played against the machine: Standard, and what it makes with Fancy, Fountain or both added. */
 export const COMPUTER_MODES = ['standard', 'fancy', 'fountain', 'fancy-fountain'] as const satisfies readonly GameMode[]
 export type ComputerMode = (typeof COMPUTER_MODES)[number]
+
+/** What can be added to Standard against the machine: each a card turned on and off. */
+type Part = 'fancy' | 'fountain'
+const PARTS: readonly Part[] = ['fancy', 'fountain']
+
+/** The mode Standard makes with these parts turned on: the engine's own, read from what each is made of. */
+export function modeWith(on: Record<Part, boolean>): ComputerMode {
+  const mode = COMPUTER_MODES.find((each) => PARTS.every((part) => MODE_PARTS[each][part] === on[part]))
+  if (!mode) throw new Error(`no mode against the machine is made of ${JSON.stringify(on)}`)
+  return mode
+}
 
 export type Start =
   /** `opponent`: who sits at the top, when it is someone — Professor Maple, for the warm-up after the tutorial. */
@@ -101,10 +114,7 @@ type CardStep = 'mode' | 'variant' | 'computer' | 'friend'
 const isCardStep = (step: Step): step is CardStep => step === 'mode' || step === 'variant' || step === 'computer' || step === 'friend'
 
 /** How deep each window of cards is: the first is 0, each one opened from it one more. */
-const DEPTH: Record<CardStep, number> = { mode: 0, variant: 1, computer: 2, friend: 1 }
-
-/** The window whose card starts the game (a difficulty): picked, it is silent, the game taking over at once. */
-const LAST: CardStep = 'computer'
+const DEPTH: Record<CardStep, number> = { mode: 0, computer: 1, variant: 2, friend: 1 }
 
 // the menu's cards, a step higher for each window deeper: as chosen in the playground, else a semitone
 const MENU_STEP = STEPS['menu-cards'] || 1
@@ -113,26 +123,40 @@ const MENU_STEP = STEPS['menu-cards'] || 1
 const CARD = {
   frame: frontArt('choice-frame'),
   computer: { frame: frontArt('choice-frame-computer'), arena: frontArt('choice-arena-computer'), dragon: frontArt('choice-dragon-computer') },
+  /** The frame with the fountain on its plate, for the modes the fountain is in. */
+  fountain: frontArt('choice-frame-fountain'),
 }
 /** The machine's dragons, one per difficulty, little to large: on the plain frame, in the machine's arena. */
 const ROBOT: Record<Difficulty, { frame: Art; arena: Art; dragon: Art }> = Object.fromEntries(
   LEVELS.map((entry) => [entry.value, { frame: CARD.frame, arena: CARD.computer.arena, dragon: frontArt(`choice-robot-${entry.value}`) }]),
 ) as Record<Difficulty, { frame: Art; arena: Art; dragon: Art }>
+/** The fountain's cards. Their paintings have their dragons in them, so nobody stands in front. */
+const FOUNTAIN = {
+  solo: { frame: CARD.fountain, arena: frontArt('choice-arena-solo') },
+  fountain: { frame: CARD.fountain, arena: frontArt('choice-arena-fountain') },
+}
 /**
  * The modes' cards, until each has a painting of its own: the machine's
  * dragons again, with the mode's name on the plate. To give one its art, put
  * its picture here: `painted` as the others are, or `whole`, one picture for
  * the lot (see `Choice`).
  */
-const MODE_ART: Record<GameMode, { painted?: { frame: Art; arena: Art; dragon: Art }; whole?: Art }> = {
+const MODE_ART: Record<GameMode, { painted?: Painted; whole?: Art }> = {
   standard: { painted: CARD.computer },
-  fancy: { painted: ROBOT.medium },
-  fountain: { painted: ROBOT.easy },
+  fancy: { whole: frontArt('choice-card-fancy') },
+  fountain: { painted: FOUNTAIN.fountain },
   'fancy-fountain': { painted: ROBOT.hard },
-  solo: { painted: ROBOT.hard },
+  solo: { painted: FOUNTAIN.solo },
 }
 /** Vs. Player (two dragons arm wrestling), Create and Join, painted whole. */
 const WHOLE = { player: frontArt('choice-card-player'), create: frontArt('choice-card-create'), join: frontArt('choice-card-join') }
+
+/** A card's frame over its arena, and the dragon standing in the window when the arena has none of its own. */
+interface Painted {
+  frame: Art
+  arena: Art
+  dragon?: Art
+}
 
 /**
  * One card. `art` names it (its placeholder colour, until it has a painting);
@@ -144,10 +168,14 @@ interface Choice {
   name: string
   effect: string
   art: string
-  painted?: { frame: Art; arena: Art; dragon: Art }
+  painted?: Painted
   /** A card painted whole: frame, scene and its mark in one picture. */
   whole?: Art
   disabled?: boolean
+  /** A card turned on and off rather than picked: whether it is on. */
+  on?: boolean
+  /** On, and staying on. */
+  locked?: boolean
   pick: () => void
 }
 
@@ -181,6 +209,8 @@ function ChoiceCard({
       // a mark on the plate (the swords, the monitor) puts the name under it
       data-marked={card.whole || (painted && painted.frame !== CARD.frame) ? true : undefined}
       aria-current={active || undefined}
+      aria-pressed={card.on}
+      data-on={card.on || undefined}
       // only the card in front is in the tab order: the arrows bring the others to it
       tabIndex={active ? 0 : -1}
       style={{ '--i': index } as CSSProperties}
@@ -192,7 +222,7 @@ function ChoiceCard({
       ) : (
         <>
           {painted ? <Picture art={painted.arena} className="choice-layer" /> : <span className="choice-blank" aria-hidden="true" />}
-          {painted ? (
+          {painted?.dragon ? (
             <span className="choice-window" aria-hidden="true">
               <Picture art={painted.dragon} className="choice-dragon" />
             </span>
@@ -200,6 +230,11 @@ function ChoiceCard({
           <Picture art={painted?.frame ?? CARD.frame} className="choice-layer" />
         </>
       )}
+      {card.on ? (
+        <span className="choice-badge" data-locked={card.locked || undefined} aria-hidden="true">
+          {card.locked ? <LockIcon /> : <CheckIcon />}
+        </span>
+      ) : null}
       <span className="choice-text">
         <span className="choice-name">{card.name}</span>
         {card.effect ? <span className="choice-effect">{card.effect}</span> : null}
@@ -218,7 +253,7 @@ const SWIPE_PX = 40
  * or the arrow keys bring another to the front (at either end, that arrow is out); a tap on one behind does too,
  * and a tap on the one in front picks it.
  */
-function Carousel({ cards, start, leaving, depth }: { cards: Choice[]; start?: number; leaving: boolean; depth: number | null }) {
+function Carousel({ cards, start, leaving, depth, stage }: { cards: Choice[]; start?: number; leaving: boolean; depth: number | null; stage: CardStep }) {
   const [at, setAt] = useState(() => start ?? Math.max(0, cards.findIndex((card) => !card.disabled)))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const swipe = useRef<{ x: number; turned: boolean } | null>(null)
@@ -231,6 +266,7 @@ function Carousel({ cards, start, leaving, depth }: { cards: Choice[]; start?: n
   return (
     <div
       className="choice-carousel"
+      data-stage={stage}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
@@ -315,10 +351,30 @@ function Carousel({ cards, start, leaving, depth }: { cards: Choice[]; start?: n
   )
 }
 
+/** The marks of the modes, small, in a row under their cards: lit when on. */
+const MARK: Record<'standard' | Part, Art> = {
+  standard: frontArt('choice-mark-standard'),
+  fancy: frontArt('choice-mark-fancy'),
+  fountain: frontArt('choice-mark-fountain'),
+}
+
+/** What the game will be, at a glance: Standard always, and each part turned on. */
+function ModeSummary({ on }: { on: Record<Part, boolean> }) {
+  return (
+    <div className="mode-summary" role="group" aria-label="Modes on">
+      {(['standard', ...PARTS] as const).map((key) => (
+        <span key={key} className="mode-medal" role="img" aria-label={MODES[key].name} data-on={key === 'standard' || on[key] || undefined}>
+          <Picture art={MARK[key]} />
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /**
  * The front door, over the living painting: the logo, and under it the
  * tutorial, Play and the settings. Play asks the rest one question per window:
- * who you are playing, then the detail of that — which game and how hard the machine is, or
+ * who you are playing, then the detail of that — how hard the machine plays, then which game, or
  * whether you are opening a game or joining one by PIN. Every window has a way
  * back.
  *
@@ -337,8 +393,10 @@ export function ModeSetup({
   const [step, setStep] = useState<Step>(resume ? 'friend' : 'front')
   // the card last picked in each window: Back comes into it with that card in front
   const [picked, setPicked] = useState<Partial<Record<CardStep, string>>>(() => (resume ? { mode: 'player', friend: resume } : {}))
-  // the mode picked on the way to the difficulty, which is what starts the game
-  const [variant, setVariant] = useState<ComputerMode>('standard')
+  // against the machine: how hard it plays, chosen first, then what is added to Standard; Start starts the game
+  const [level, setLevel] = useState<Difficulty>('easy')
+  const [parts, setParts] = useState<Record<Part, boolean>>({ fancy: false, fountain: false })
+  const variant = modeWith(parts)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const loaded = useLoaded()
   const still = useReducedMotion()
@@ -383,6 +441,11 @@ export function ModeSetup({
     )
   }
 
+  function openSettings(): void {
+    playSound('click')
+    setSettingsOpen(true)
+  }
+
   /** Play catches fire, and only then does the painting darken for the cards. */
   function play(): void {
     if (lit) return
@@ -398,27 +461,9 @@ export function ModeSetup({
   // `start`: the card in front when the window opens (else the first that can be chosen)
   const choices: Record<CardStep, { title: string; note?: string; back: Step; start?: number; cards: Choice[] }> = {
     mode: {
-      title: 'Choose game mode',
+      title: 'Choose how to play',
       back: 'front',
       cards: [
-        {
-          key: 'computer',
-          name: 'Vs. Computer',
-          // its picture says it: only a card that cannot be chosen says why
-          effect: '',
-          art: 'computer',
-          painted: CARD.computer,
-          pick: () => go('variant'),
-        },
-        {
-          key: 'player',
-          name: 'Vs. Player',
-          effect: online ? '' : 'Not available in this build',
-          art: 'player',
-          whole: WHOLE.player,
-          disabled: !online,
-          pick: () => go('friend'),
-        },
         {
           key: 'solo',
           name: MODES.solo.name,
@@ -428,34 +473,57 @@ export function ModeSetup({
           // nobody to choose: the game is next
           pick: () => onStart({ kind: 'solo', options }),
         },
+        {
+          key: 'computer',
+          name: 'Vs. Computer',
+          // one line, as every card of this window: the plate has room for no more
+          effect: 'Face the machine, Easy to Hard',
+          art: 'computer',
+          painted: CARD.computer,
+          pick: () => go('computer'),
+        },
+        {
+          key: 'player',
+          name: 'Vs. Player',
+          effect: online ? 'Challenge a friend with a PIN' : 'Not available in this build',
+          art: 'player',
+          whole: WHOLE.player,
+          disabled: !online,
+          pick: () => go('friend'),
+        },
       ],
     },
     variant: {
-      title: 'Vs. Computer',
-      back: 'mode',
-      cards: COMPUTER_MODES.map((mode) => ({
-        key: mode,
-        name: MODES[mode].name,
-        effect: MODES[mode].effect,
-        art: mode,
-        ...MODE_ART[mode],
-        pick: () => {
-          setVariant(mode)
-          go('computer')
-        },
-      })),
+      title: 'Choose game mode',
+      back: 'computer',
+      // Standard, always on, and what can be added to it, each turned on and off; Start goes on
+      cards: [
+        { key: 'standard', name: MODES.standard.name, effect: MODES.standard.effect, art: 'standard', ...MODE_ART.standard, on: true, locked: true, pick: () => {} },
+        ...PARTS.map((part) => ({
+          key: part,
+          name: MODES[part].name,
+          effect: MODES[part].effect,
+          art: part,
+          ...MODE_ART[part],
+          on: parts[part],
+          pick: () => setParts((current) => ({ ...current, [part]: !current[part] })),
+        })),
+      ],
     },
     computer: {
       title: 'Choose a difficulty',
       note: 'Fixed for the whole game.',
-      back: 'variant',
+      back: 'mode',
       cards: LEVELS.map((entry) => ({
         key: entry.value,
         name: entry.label,
         effect: entry.blurb,
         art: entry.value,
         painted: ROBOT[entry.value],
-        pick: () => onStart({ kind: 'computer', level: entry.value, options, mode: variant }),
+        pick: () => {
+          setLevel(entry.value)
+          go('variant')
+        },
       })),
     },
     friend: {
@@ -515,10 +583,7 @@ export function ModeSetup({
           <Picture art={TUTORIAL} />
         </button>
         <PlayButton lit={lit} onClick={play} />
-        <button type="button" className="menu-round" aria-label="Settings" onClick={() => {
-          playSound('click')
-          setSettingsOpen(true)
-        }}>
+        <button type="button" className="menu-round" aria-label="Settings" onClick={openSettings}>
           <Picture art={SETTINGS} />
         </button>
       </nav>
@@ -537,7 +602,19 @@ export function ModeSetup({
           // the sparks the cards throw as they are dealt: a fresh hand, fresh sparks
           after={still ? null : <CardSparks key={`sparks-${step}`} deal={step} />}
         >
-          <Carousel key={step} cards={windows[step].cards} start={windows[step].start} leaving={leaving} depth={step === LAST ? null : DEPTH[step]} />
+          <Carousel key={step} stage={step} cards={windows[step].cards} start={windows[step].start} leaving={leaving} depth={DEPTH[step]} />
+          {step === 'variant' ? (
+            <>
+              <ModeSummary on={parts} />
+              <PlateButton
+                label="Start"
+                className="mode-start"
+                disabled={leaving}
+                // the game starts: no sound of its own, the table taking over at once
+                onClick={() => onStart({ kind: 'computer', level, options, mode: variant })}
+              />
+            </>
+          ) : null}
         </MenuWindow>
       ) : null}
       {step === 'join' ? (
@@ -574,10 +651,16 @@ export function ModeSetup({
       {/* the cards' pictures, fetched once the front door is in, to be there when Play is pressed */}
       {loaded && step === 'front' ? (
         <div hidden>
-          {[BANNER, FLOOR, CARD.frame, ARROW.left, ARROW.right, ...Object.values(CARD.computer), ...Object.values(ROBOT).map((robot) => robot.dragon), WHOLE.player, WHOLE.create, WHOLE.join].map((art) => (
+          {[BACK, BANNER, FLOOR, CARD.frame, ARROW.left, ARROW.right, ...Object.values(CARD.computer), CARD.fountain, FOUNTAIN.solo.arena, FOUNTAIN.fountain.arena, ...Object.values(MARK), MODE_ART.fancy.whole!, ...Object.values(ROBOT).map((robot) => robot.dragon), WHOLE.player, WHOLE.create, WHOLE.join].map((art) => (
             <Picture key={art.webp} art={art} />
           ))}
         </div>
+      ) : null}
+      {/* in Play's windows the settings go up to the top right corner, across from Back */}
+      {step !== 'front' ? (
+        <button type="button" className="menu-settings" aria-label="Settings" data-closing={closing || undefined} onClick={openSettings}>
+          <Picture art={SETTINGS} />
+        </button>
       ) : null}
       {settingsOpen ? (
         <SettingsDialog
