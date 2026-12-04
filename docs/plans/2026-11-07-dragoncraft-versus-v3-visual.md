@@ -324,7 +324,8 @@ Tudo o que foi notado durante F0–F6 e ficou para depois. Nada daqui se faz ant
 6. **[Feito]** **Padrão das cartas** um pouco pequeno em telas grandes (430×932). Ajuste de uma linha na altura do `.pattern`.
 7. **Contador de cartas** nas placas: decidido manter (seção 1.1); conferir se ainda vale depois do Fancy Mode.
 8. **Peso do bundle.** O JS foi de 65 KB para 118 KB gzip com o `motion`. Dentro do orçamento (1.5 MB total), mas vale conferir no passe de performance (F11) se o `motion/react-mini` basta.
-9. **Fancy Mode (3 cartas).** A mão já suporta 3; o motor não. Fora da v3.
+9. **[Feito]** **Fancy Mode (3 cartas).** A mão já suporta 3; o motor não. Fora da v3.
+9a. **A moeda precisa de uma cara (heads).** A Sterling vira a moeda, e hoje os dois lados são o mesmo desenho: coroa é só a moeda acinzentada. Falta a arte da cara; entra em `FlipMoment` (`Moments.tsx`).
 
 10a. **Desempenho medido só no computador.** Com a CPU 4× mais lenta (Chrome), a abertura do jogo fica em 60fps (p95 17ms, sem tarefas longas): o JavaScript não pesa. O que esse teste não mede é a pintura dos filtros de desfoque do SVG; o único contínuo (19 anéis pulsando com desfoque) foi tirado. Falta conferir num Android barato de verdade.
 

@@ -31,12 +31,12 @@ físico.
 - Sala por link, sem cadastro.
 - Servidor autoritativo.
 
+### Modos (feitos depois da v1)
+- Fancy (8 fancies e o token Buddy), Fountain e Solo: ver a seção 14.
+- Fancy Fountain: os dois na mesma partida.
+
 ### Fora de escopo (sem data)
-- Fancy Mode (8 fancies, várias alterando regras globais).
-- The Fountain (miniatura bloqueadora + 6 fountain cards de 4 ícones).
-- Solo Mode.
-- Token Buddy.
-- Partidas assíncronas e persistência de partida.
+- Partidas assíncronas.
 - Contas, lobby, ranking, histórico.
 - Identidade visual definitiva, animações, som, tutorial.
 
@@ -360,8 +360,40 @@ si mesmo e impede que um terceiro que receba o link encaminhado tome o lugar.
 segundo plano e wifi caindo. O cliente volta para a sala e ressincroniza
 recebendo a visão inteira.
 
-**Sem persistência na v2:** a sala vive na memória do servidor. Se ele
-reiniciar, a partida acaba. Partida assíncrona foi explicitamente descartada.
+**Persistência (feita depois da v2).** A v2 saiu com a sala só na memória do
+servidor. Hoje cada sala é um arquivo de log que só cresce: seed, modo, quem
+sentou, cada ação, cada undo, cada turno estourado. A linha é escrita antes de
+valer e antes de alguém ser avisado, então o log nunca está atrás do que um
+jogador já viu. Ao subir, o servidor refaz cada sala aberta a partir do log
+(regras 1 e 2 da seção 3: mesma seed e mesmas ações, mesmo estado) e os
+jogadores voltam com os tokens que já tinham. O relógio do turno não corre
+enquanto o servidor está fora do ar.
+
+- A escrita sobrevive à morte do processo. O `fdatasync` é feito em lote, a cada
+  100 ms: numa queda de energia da máquina, esse é o máximo que se perde.
+- Uma linha cortada no meio nunca valeu, e é descartada. Um log que não faz
+  sentido vai para `broken/` e custa só a própria sala.
+- Se o disco não aceita a linha, a jogada é recusada (`not-saved`).
+- O log guarda as jogadas, não os estados. Uma mudança de regra que altere como
+  uma partida em andamento se desenrola pede `LOG_VERSION` novo: as salas
+  abertas no deploy vão para `broken/` em vez de continuarem com outras regras.
+
+**Cada mensagem vale uma vez.** O cliente numera o que envia, por cadeira. A
+repetida é confirmada e ignorada; a que passou na frente de outra espera por
+ela; a que se perdeu com a conexão é reenviada na volta. Uma jogada diz em que
+revisão da mesa foi feita (`on`) e é recusada em qualquer outra. Para tomar uma
+cadeira de uma conexão que ainda está nela é preciso responder a um ping: uma
+conexão abandonada não responde.
+
+**Caos.** `npm run chaos` joga partidas inteiras de bots contra o servidor de
+verdade, com conexões caindo, mensagens atrasadas, repetidas e fora de ordem, e
+o servidor morto com SIGKILL. Toda falha sai da seed e se repete igual. A
+barra: 1.000 partidas por modo, nenhuma divergência entre o que um jogador vê e
+`toPlayerView` do estado do servidor, nenhuma queda, todas com resultado, e todo
+log reproduzindo o estado final byte a byte. Solo fica de fora: não tem segunda
+cadeira e não passa pelo servidor.
+
+Partida assíncrona continua fora do escopo.
 
 ## 12. Testes e critério de pronto
 
@@ -403,3 +435,38 @@ contra o médio, num celular, do primeiro token até a contagem final.
 - **Visual provisório.** A identidade minimalista foi escolhida explicitamente
   como "só para ter algo agora". Substituí-la depois é trabalho de UI, não de
   arquitetura.
+
+## 14. Modos de jogo
+
+O modo faz parte da configuração da partida: `createGame(seed, { mode })`. Seed,
+configuração e jogadas reproduzem o mesmo estado final, byte a byte. Uma
+partida padrão não carrega nenhum campo dos modos: o estado é idêntico ao de
+antes deles, e 35 partidas gravadas do motor antigo garantem isso
+(`standardReplays.test.ts`).
+
+Um modo é uma combinação de **partes** independentes — fancies, fonte, jogador
+sozinho — e as regras perguntam se a parte existe, nunca qual é o modo. Fancy
+Fountain, que junta duas, é uma linha em `MODE_PARTS`.
+
+Onde o rulebook deixa dúvida, decidido pelo dono do projeto:
+
+- **Fountain cards:** 6, uma por tipo, 4 iguais em linha reta, 3 de reputação.
+- **Escolha das fancies:** uma por jogador, quem começa escolhe primeiro, pela
+  pilha de pendências. A máquina tem uma ordem de preferência tirada da seed:
+  pega a primeira, ou a próxima se o jogador já a levou. As cartas só são
+  distribuídas depois. O Buddy entra no saco depois do sorteio de quem começa.
+- **Starburst** pontua na hora, mesmo fora da fase SCORE, e só uma vez.
+- **Precious** só com um token na mão, pronto para colocar.
+- **Oracle** apenas mostra as 2 próximas cartas: elas continuam sendo do deck.
+  Virá-las não encerra o jogo; comprar a última carta, sim.
+- **Na última chance de pontuar** vale gastar a moeda em Starburst, Flair ou Taylor.
+- **Fancy usada no meio de outra decisão:** a decisão aberta acompanha o seu
+  token se ele for movido; um token coberto antes de ser ativado não ativa mais.
+- **Fonte:** com 2 jogadores começa ao lado do tabuleiro e só entra nele quando a
+  primeira fountain card é conquistada; no Solo começa no centro. Ao ser movida
+  vai para outra casa, nunca a mesma; da pilha onde cai, o jogador
+  escolhe o token que guarda para o próximo turno.
+- **Solo:** as mesmas 3 moedas compram cartas ou um novo turno, e as duas coisas
+  cabem no mesmo turno. O jogo acaba com as 6 fountain cards, com o deck ou o
+  saco vazios (terminando o turno), ou sem card e sem moeda. Só as 6 vencem.
+
