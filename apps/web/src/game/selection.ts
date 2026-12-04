@@ -2,7 +2,7 @@ import { hexEq, key } from '@dcv/engine'
 import type { Action, Hex } from '@dcv/engine'
 
 /** Actions the board answers, rather than the decision bar. */
-export const SPATIAL_TYPES = ['place', 'meatMove', 'ironMove', 'potionSwap', 'plantTarget'] as const
+export const SPATIAL_TYPES = ['place', 'meatMove', 'ironMove', 'potionSwap', 'plantTarget', 'flairMove', 'moveFountain'] as const
 
 type Pair = { from: Hex; to: Hex; action: Action }
 
@@ -10,7 +10,7 @@ type Pair = { from: Hex; to: Hex; action: Action }
 function pairs(actions: readonly Action[]): Pair[] {
   const out: Pair[] = []
   for (const action of actions) {
-    if (action.type === 'meatMove' || action.type === 'ironMove') {
+    if (action.type === 'meatMove' || action.type === 'ironMove' || action.type === 'flairMove') {
       out.push({ from: action.from, to: action.to, action })
     } else if (action.type === 'potionSwap') {
       out.push({ from: action.a, to: action.b, action })
@@ -21,9 +21,10 @@ function pairs(actions: readonly Action[]): Pair[] {
 }
 
 function singles(actions: readonly Action[]): { at: Hex; action: Action }[] {
-  return actions
-    .filter((action) => action.type === 'place' || action.type === 'plantTarget')
-    .map((action) => ({ at: action.type === 'place' ? action.at : action.at, action }))
+  return actions.flatMap((action): { at: Hex; action: Action }[] => {
+    if (action.type === 'place' || action.type === 'plantTarget') return [{ at: action.at, action }]
+    return action.type === 'moveFountain' ? [{ at: action.to, action }] : []
+  })
 }
 
 function unique(hexes: readonly Hex[]): Hex[] {

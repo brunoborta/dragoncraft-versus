@@ -1,4 +1,6 @@
-import { DRAGON_TYPES, single } from '@dcv/engine'
+import { DRAGON_TYPES, MODE_PARTS, single } from '@dcv/engine'
+import type { GameMode } from '@dcv/engine'
+import { MODES, MODE_RULES } from '../game/modes.js'
 import { DRAGON_THEME } from '../theme.js'
 import { TokenGlyph } from './TokenGlyph.js'
 import { CrossIcon } from './icons.js'
@@ -8,7 +10,13 @@ import { CrossIcon } from './icons.js'
  * rulebook. The six abilities come from the theme, the same lines the
  * decision panel shows, so the two can never disagree.
  */
-export function HelpDialog({ onClose }: { onClose: () => void }) {
+export function HelpDialog({ onClose, mode = 'standard' }: { onClose: () => void; mode?: GameMode }) {
+  const parts = MODE_PARTS[mode]
+  const added = [
+    ...(parts.solo ? MODE_RULES.solo : []),
+    ...(parts.fancy ? MODE_RULES.fancy : []),
+    ...(parts.fountain ? MODE_RULES.fountain : []),
+  ]
   return (
     <div className="modal-backdrop menu-backdrop" onClick={onClose}>
       <section className="modal help" role="dialog" aria-modal="true" aria-label="How to play" onClick={(event) => event.stopPropagation()}>
@@ -18,6 +26,17 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             <CrossIcon />
           </button>
         </div>
+        {added.length > 0 ? (
+          <>
+            <h3 className="help-subhead">In {MODES[mode].name}</h3>
+            <ul className="help-steps">
+              {added.map((rule) => (
+                <li key={rule}>{rule}</li>
+              ))}
+            </ul>
+            <h3 className="help-subhead">The game</h3>
+          </>
+        ) : null}
         <ol className="help-steps">
           <li>
             <strong>Draw and place.</strong> Your turn starts with a token from the bag. Put it on any space — on top of

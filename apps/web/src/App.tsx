@@ -1,11 +1,29 @@
 import type { Difficulty } from '@dcv/ai'
-import { useEffect, useState } from 'react'
+import { MODE_PARTS } from '@dcv/engine'
+import type { GameConfig, GameMode } from '@dcv/engine'
+import { useEffect, useMemo, useState } from 'react'
 import { Closed, Connection } from './components/Connection.js'
 import { GameScreen } from './components/GameScreen.js'
 import { LEVEL_LABEL, ModeSetup } from './components/ModeSetup.js'
 import type { Resume, Start } from './components/ModeSetup.js'
 import { RoomLobby } from './components/RoomLobby.js'
-import { findGame, findNearEnd, isDebugEnabled, withCoin, withHeld, withLastToken, withScorable, type Outcome } from './game/debug.js'
+import {
+  canSetFancies,
+  findGame,
+  findNearEnd,
+  isDebugEnabled,
+  loadDebugFancies,
+  nextScores,
+  saveDebugFancies,
+  withCoin,
+  withFancies,
+  withHeld,
+  withLastToken,
+  withNextScorable,
+  withScorable,
+  type FancyPair,
+  type Outcome,
+} from './game/debug.js'
 import { useDebugFuse } from './game/useDebugFuse.js'
 import { GameDebug } from './components/GameDebug.js'
 import { parseRoute, roomHash } from './game/route.js'
@@ -109,11 +127,15 @@ export function App({
     }
   }
 
+  const mode: GameMode = start?.kind === 'solo' ? 'solo' : start?.kind === 'computer' ? (start.mode ?? 'standard') : 'standard'
   return (
     <LocalApp
+      // another mode is another table, set up from the start; the menu lies over a standard one
+      key={mode}
+      mode={mode}
       seed={given}
       level={start?.kind === 'computer' ? start.level : null}
-      chosenOptions={start?.kind === 'computer' ? start.options : null}
+      chosenOptions={start?.kind === 'computer' || start?.kind === 'solo' ? start.options : null}
       opponentName={start?.kind === 'computer' ? start.opponent : undefined}
       debugging={debugging}
       online={url !== null}
@@ -125,6 +147,7 @@ export function App({
 }
 
 function LocalApp({
+  mode,
   seed: given,
   level,
   chosenOptions,
@@ -135,6 +158,7 @@ function LocalApp({
   opponentName,
   resume = null,
 }: {
+  mode: GameMode
   opponentName?: string
   resume?: Resume | null
   seed?: number
@@ -154,7 +178,12 @@ function LocalApp({
   }, [chosenOptions])
   // the debug panel's: the machine held still
   const [machineHeld, setMachineHeld] = useState(false)
-  const table = useLocalTable({ seed, level, pace: options.opponentThinks ? 'thinking' : 'instant', hold: machineHeld })
+  // the debug panel's: the two fancies every game opens with, drafted otherwise
+  const [fancies, setFancies] = useState<FancyPair | null>(() => (debugging && MODE_PARTS[mode].fancy ? loadDebugFancies() : null))
+  const config = useMemo<GameConfig>(() => (fancies ? { mode, fancies } : { mode }), [mode, fancies])
+  const table = useLocalTable({ seed, level, pace: options.opponentThinks ? 'thinking' : 'instant', hold: machineHeld, config })
+  // the menu is put away: solo has no level to say so
+  const playing = level !== null || mode === 'solo'
   // the debug panel's: the turn's clock, as online
   const fuse = useDebugFuse(table.state, table.push)
   const art = useArt()
@@ -165,7 +194,7 @@ function LocalApp({
    * one the rules really produce — see `findGame`.
    */
   function jumpTo(outcome: Outcome): void {
-    const found = findGame(outcome, HUMAN_SEAT, randomSeed())
+    const found = findGame(outcome, HUMAN_SEAT, randomSeed(), config)
     if (!found) return
     setSeed(found.seed)
     table.load(found.state)
@@ -173,7 +202,7 @@ function LocalApp({
 
   /** Your turn, a few tokens before the bag runs out: the Final Round banner is a draw or two away. */
   function jumpToLastTokens(): void {
-    const found = findNearEnd(HUMAN_SEAT, randomSeed())
+    const found = findNearEnd(HUMAN_SEAT, randomSeed(), config)
     if (!found) return
     setSeed(found.seed)
     table.load(found.state)
@@ -195,10 +224,26 @@ function LocalApp({
     table.reset(next)
   }
 
+  // tokens put on the board with no move to explain them: the screen is set up again over it
+  const [laid, setLaid] = useState(0)
+  function makeNextScore(): void {
+    const made = withNextScorable(table.state)
+    if (made.state === table.state) return
+    table.rig(() => made.state)
+    if (made.laid) setLaid((n) => n + 1)
+  }
+
+  /** In the game going on, and in the ones after it. Undo starts over from here: before this the rules were others. */
+  function playWith(pair: FancyPair | null): void {
+    setFancies(pair)
+    saveDebugFancies(pair)
+    if (pair) table.load(withFancies(table.state, pair))
+  }
+
   const top = table.state.pending[table.state.pending.length - 1]
   const yours = table.state.current === HUMAN_SEAT
   const debugPanel =
-    debugging && level !== null ? (
+    debugging && playing ? (
       <GameDebug
         where={
           table.state.phase === 'ended'
@@ -207,6 +252,8 @@ function LocalApp({
         }
         canHold={yours && top?.kind === 'place'}
         onHeld={(type) => table.rig((state) => withHeld(state, type))}
+        nextScores={nextScores(table.state)}
+        onNextScores={makeNextScore}
         onFuse={fuse.light}
         fuseLit={fuse.clock !== null}
         onFuseOut={fuse.putOut}
@@ -219,6 +266,15 @@ function LocalApp({
         onFinalRound={() => table.rig(withLastToken)}
         onOutcome={jumpTo}
         onLastTokens={jumpToLastTokens}
+        fancies={
+          table.state.fancy && {
+            picked: table.state.fancy.picks.map((pick) => pick.fancy),
+            canSet: canSetFancies(table.state),
+            onSet: playWith,
+            kept: fancies !== null,
+            onForget: () => playWith(null),
+          }
+        }
       />
     ) : null
 
@@ -226,6 +282,8 @@ function LocalApp({
     <>
       {table.view ? (
         <GameScreen
+          // fancies set from the debug panel start the game there and then: a screen that has no draft behind it to read
+          key={`${fancies ? 'set' : 'drafted'} ${laid}`}
           table={fuse.clock ? { ...table, clock: fuse.clock } : table}
           view={table.view}
           label={level ? LEVEL_LABEL[level] : ''}
@@ -233,7 +291,7 @@ function LocalApp({
           restartLabel="Main menu"
           onRestart={restart}
           playAgain={{ act: playAgain }}
-          paused={level === null}
+          paused={!playing}
           options={options}
           onOptionsChange={setOptions}
           opponentName={opponentName}
@@ -241,7 +299,7 @@ function LocalApp({
           opponentAvatar={opponentName === MAPLE ? art.mapleAvatar : undefined}
         />
       ) : null}
-      {level === null ? <ModeSetup online={online} resume={resume} onStart={onStart} /> : null}
+      {playing ? null : <ModeSetup online={online} resume={resume} onStart={onStart} />}
       {debugPanel}
     </>
   )

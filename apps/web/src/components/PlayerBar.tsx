@@ -24,12 +24,13 @@ export type EndTurnState = 'ready' | 'locked' | 'waiting'
  * "don't fire up", then "end turn". Inside a chain (the second token of a
  * bread, say) declining leaves the chain open, so there it stays locked.
  */
-export function endTurnActions(view: Pick<PlayerView, 'pending'>, actions: readonly Action[]): Action[] | null {
-  const endTurn = actions.find((action) => action.type === 'endTurn')
+export function endTurnActions(view: Pick<PlayerView, 'pending' | 'solo'>, actions: readonly Action[]): Action[] | null {
+  const endTurn = actions.find((action) => action.type === 'endTurn' || action.type === 'buyTurn')
   if (endTurn) return [endTurn]
   const skip = actions.find((action) => action.type === 'skipFireUp')
   const onlyQuestion = view.pending.length === 1 && view.pending[0]?.kind === 'mayFireUp'
-  return skip && onlyQuestion ? [skip, { type: 'endTurn' }] : null
+  // solo, a turn ended without a card costs a coin, or the game: never in the same tap as something else
+  return skip && onlyQuestion && !view.solo ? [skip, { type: 'endTurn' }] : null
 }
 
 /**
@@ -42,13 +43,19 @@ export function endTurnActions(view: Pick<PlayerView, 'pending'>, actions: reado
  * gold, and turns green only once the hand is empty — both cards scored —
  * when there is nothing left to give away.
  */
-export function nothingLeft(view: Pick<PlayerView, 'you'>, actions: readonly Action[], revealsScoring = true): boolean {
+export function nothingLeft(
+  view: Pick<PlayerView, 'you'> & Partial<Pick<PlayerView, 'solo' | 'endTriggered'>>,
+  actions: readonly Action[],
+  revealsScoring = true,
+): boolean {
+  // solo and unpaid for: ending it here is losing, which green would not say
+  if (view.solo && !view.solo.earned && !view.endTriggered) return false
   if (!actions.some((action) => action.type === 'endTurn')) return false
   if (!revealsScoring) return view.you.hand.length === 0
-  return actions.every((action) => action.type === 'endTurn' || action.type === 'spendCoin')
+  return actions.every((action) => action.type === 'endTurn' || action.type === 'spendCoin' || action.type === 'useFancy')
 }
 
-export function endTurnState(myTurn: boolean, view: Pick<PlayerView, 'pending'>, actions: readonly Action[]): EndTurnState {
+export function endTurnState(myTurn: boolean, view: Pick<PlayerView, 'pending' | 'solo'>, actions: readonly Action[]): EndTurnState {
   if (!myTurn) return 'waiting'
   return endTurnActions(view, actions) ? 'ready' : 'locked'
 }
@@ -87,6 +94,9 @@ export function PlayerBar({
   // the tap would also decline the fire-up: say so to whoever hovers or reads it
   const declining = ending?.length === 2
   const reputation = bankedReputation(view.you)
+  const paying = ending?.[0].type === 'buyTurn'
+  // solo, in a turn with no card and no coins: the button does what it always did, and that ends the game
+  const losing = view.solo && !paying && state === 'ready' && !view.solo.earned && !view.endTriggered
 
   return (
     <section className="player-bar" aria-label="You">
@@ -117,14 +127,16 @@ export function PlayerBar({
             ? 'Place your token and finish its abilities first'
             : declining
               ? 'End your turn without firing up this token'
-              : undefined
+              : paying
+                ? 'No card this turn: a coin buys the next one'
+                : undefined
         }
         onClick={() => {
           for (const action of ending ?? []) onAct(action)
         }}
       >
-        {state === 'locked' ? <LockIcon /> : <ChevronsIcon />}
-        <span>End turn</span>
+        {state === 'locked' ? <LockIcon /> : paying ? <CoinIcon /> : <ChevronsIcon />}
+        <span>{paying ? 'Pay 1' : losing ? 'End game' : 'End turn'}</span>
       </button>
     </section>
   )

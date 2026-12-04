@@ -107,10 +107,19 @@ export function useEndBanner({
  * at the speed a banner passes. Why it ends is on the crossed bag or deck, and
  * in the live line. Decorative, as the turn banner is.
  */
-export function EndBanner({ banner, onDismiss }: { banner: Up | null; onDismiss: () => void }) {
+export function EndBanner({
+  banner,
+  onDismiss,
+  title = 'Final Round!',
+}: {
+  banner: Up | null
+  onDismiss: () => void
+  /** Solo there is no round: the turn being played is the last. */
+  title?: string
+}) {
   return (
     <BannerLayer side="end" bannerKey={banner?.key ?? null} onDismiss={onDismiss}>
-      Final Round!
+      {title}
     </BannerLayer>
   )
 }

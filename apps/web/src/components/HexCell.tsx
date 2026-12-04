@@ -32,7 +32,13 @@ export function HexCell({
   arrival,
   highlight,
   onSelect,
+  occupant,
+  covered = false,
 }: {
+  /** The fountain is shown here for now: what is on the space is still there, and not drawn. */
+  covered?: boolean
+  /** What stands here that is not a token: the fountain. */
+  occupant?: string
   hex: Hex
   stack: Token[]
   /**
@@ -49,7 +55,7 @@ export function HexCell({
   // the token under the top: what the space showed before the top arrived
   const under = stack[stack.length - 2]
   const center = hexCenter(hex)
-  const label = top ? `${key(hex)}: ${tokenLabel(top)}, stack of ${stack.length}` : `${key(hex)}: empty`
+  const label = top ? `${key(hex)}: ${tokenLabel(top)}, stack of ${stack.length}` : `${key(hex)}: ${occupant ?? 'empty'}`
 
   return (
     <g
@@ -70,7 +76,7 @@ export function HexCell({
       <polygon points={hexPoints(hex, STONE_SCALE)} className="hex-shape" />
       {/* light on the stone: bright in the middle, falling off to the edge */}
       <polygon points={hexPoints(hex, STONE_SCALE)} className="hex-shade" />
-      {top ? (
+      {top && !covered ? (
         <ArrivingToken key={topId ?? 'top'} arrival={arrival} x={center.x} y={center.y}>
           {/*
             Until the arriving token lands, the space looks as it did before:

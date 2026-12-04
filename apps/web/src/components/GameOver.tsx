@@ -1,13 +1,16 @@
-import { STARTING_COINS, bankedReputation, forfeitedBy, winnerOfView } from '@dcv/engine'
-import type { PlayerView } from '@dcv/engine'
+import { FOUNTAIN_CARDS, STARTING_COINS, bankedReputation, coinPoints, finalScore, forfeitedBy, single, winnerOfView } from '@dcv/engine'
+import type { PlayerView, Variant } from '@dcv/engine'
 import type { Scorable } from '@dcv/engine'
 import { motion } from 'motion/react'
 import { useId } from 'react'
 import { useArt } from '../art/ArtContext.js'
 import type { GameResult as Result } from '../art/ArtContext.js'
+import { endCause } from '../game/endSignal.js'
+import { FOUNTAIN, SOLO_RANKS, soloRank } from '../game/modes.js'
 import { useCountUp } from '../game/useCountUp.js'
 import { useReducedMotion } from '../motion.js'
 import { CheckIcon, CoinIcon, CrossIcon } from './icons.js'
+import { TokenGlyph } from './TokenGlyph.js'
 
 const HEADLINE: Record<Result, string> = { win: 'You win', lose: 'You lose', draw: 'Shared victory' }
 
@@ -79,14 +82,17 @@ const COINS_JOIN_MS = 1900
  * a beat, then the coins join one by one — the one moment they turn into
  * points, shown as the turning.
  */
-function FinalTotal({ player, delay }: { player: Scorable; delay: number }) {
+function FinalTotal({ player, game, delay }: { player: Scorable; game: Variant; delay: number }) {
   const cards = useCountUp(bankedReputation(player), { from: 0, delay, duration: 900 })
-  const coins = useCountUp(player.coins, { from: 0, delay: COINS_JOIN_MS, duration: 600 })
+  const coins = useCountUp(coinPoints(player, game), { from: 0, delay: COINS_JOIN_MS, duration: 600 })
   return <dd>{cards + coins}</dd>
 }
 
 /** What a card can be worth: every row of the table is one of these, scored or not. */
 export const WORTHS = [2, 3] as const
+
+/** A fountain card, among the cards a player scored. */
+const isFountainCard = (card: Scorable['scored'][number]) => FOUNTAIN_CARDS.some((fountain) => fountain.id === card.id)
 
 /** How many of the cards scored were worth `worth`. */
 export function scoredWorth(scored: Scorable['scored'], worth: number): number {
@@ -104,10 +110,16 @@ const fanned = (i: number, shown: number) => {
   return { transform: `translateX(${turn * 0.5 * shown}cqw) rotate(${turn * (10 + 3 * shown)}deg)` }
 }
 
-/** A fan of as many cards as were scored, up to five; none, a dashed outline where one would be. */
-function Fan({ count }: { count: number }) {
+/**
+ * A fan of as many cards as were scored, up to five; none, a dashed outline
+ * where one would be. `fountain` of them are fountain cards, and blue: they
+ * are the last dealt, on top, and the first kept when there are more than
+ * five, so a fan never hides one behind a card of the hand.
+ */
+function Fan({ count, fountain = 0 }: { count: number; fountain?: number }) {
   const card = useArt().gameOver.card
   const shown = Math.min(count, FAN_MAX)
+  const blue = Math.min(fountain, shown)
   if (!shown) {
     return (
       <span className="final-fan" data-empty aria-hidden="true">
@@ -118,7 +130,7 @@ function Fan({ count }: { count: number }) {
   return (
     <span className="final-fan" aria-hidden="true">
       {Array.from({ length: shown }, (_, i) => (
-        <img key={i} src={card} alt="" draggable={false} style={fanned(i, shown)} />
+        <img key={i} src={card} alt="" draggable={false} data-fountain={i >= shown - blue || undefined} style={fanned(i, shown)} />
       ))}
     </span>
   )
@@ -143,16 +155,17 @@ const added = (points: number) => `+${String(points).padStart(2, '0')}`
  * Where a total came from, a row each: the cards worth 2, the cards worth 3,
  * the coins kept to the end, each with what it added.
  */
-function Breakdown({ player }: { player: Scorable }) {
+function Breakdown({ player, game }: { player: Scorable; game: Variant }) {
   const art = useArt().gameOver
   return (
     <div className="final-table">
       {WORTHS.map((worth) => {
         const count = scoredWorth(player.scored, worth)
+        const fountain = scoredWorth(player.scored.filter(isFountainCard), worth)
         return (
-          <div key={worth} className="final-row" role="img" aria-label={`${plural(count, 'card')} worth ${worth}`}>
+          <div key={worth} className="final-row" role="img" aria-label={`${plural(count, 'card')} worth ${worth}${fountain ? `, ${fountain} from the ${FOUNTAIN.name.toLowerCase()}` : ''}`}>
             <img className="final-worth" src={art.worth[worth]} alt="" draggable={false} />
-            <Fan count={count} />
+            <Fan count={count} fountain={fountain} />
             <span className="final-what">{plural(count, 'card')}</span>
             <span className="final-sum">{added(count * worth)}</span>
           </div>
@@ -161,7 +174,7 @@ function Breakdown({ player }: { player: Scorable }) {
       <div className="final-row" role="img" aria-label={`${plural(player.coins, 'coin')} kept`}>
         <Purse coins={player.coins} />
         <span className="final-what">Coins</span>
-        <span className="final-sum">{added(player.coins)}</span>
+        <span className="final-sum">{added(coinPoints(player, game))}</span>
       </div>
     </div>
   )
@@ -195,11 +208,14 @@ function Side({
   label,
   avatar,
   player,
+  game,
 }: {
   side: 'you' | 'opponent'
   label: string
   avatar: string
   player: Scorable
+  /** What coins are worth is the game's to say: with Sterling, not what they usually are. */
+  game: Variant
 }) {
   const art = useArt().gameOver
   return (
@@ -214,16 +230,57 @@ function Side({
       </div>
       <div className="final-total">
         <img className="final-star" src={art.star} alt="" draggable={false} />
-        <FinalTotal player={player} delay={700} />
+        <FinalTotal player={player} game={game} delay={700} />
       </div>
-      <Breakdown player={player} />
+      <Breakdown player={player} game={game} />
     </div>
   )
 }
 
 /**
+ * Solo, beside your own score: what you played against. The six fountain
+ * cards, the ones you claimed lit, and the whole table of ranks with yours
+ * marked. It is there won or lost — claiming all six is what wins, which the
+ * colour of the screen says, and how many points you made is its own thing.
+ */
+function SoloSide({ view }: { view: PlayerView }) {
+  const claimed = FOUNTAIN_CARDS.filter((card) => view.you.scored.some((scored) => scored.id === card.id))
+  const rank = soloRank(finalScore(view.you, view))
+  return (
+    <div className="final-score final-solo" data-side="solo">
+      <p className="final-solo-count">
+        {claimed.length} / {FOUNTAIN_CARDS.length} <small>{FOUNTAIN.card.toLowerCase()}s</small>
+      </p>
+      <div className="final-fountains" aria-hidden="true">
+        {FOUNTAIN_CARDS.map((card) => (
+          <svg key={card.id} viewBox="-10 -10 20 21.5" data-claimed={claimed.includes(card) || undefined}>
+            <TokenGlyph token={single(card.pattern[0].type)} radius={9} />
+          </svg>
+        ))}
+      </div>
+      <table className="final-ranks" aria-label="Ranks">
+        <tbody>
+          {[...SOLO_RANKS].reverse().map(({ from, name }) => (
+            <tr key={from} aria-current={name === rank || undefined}>
+              <td>{from}</td>
+              <td>{name}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Why a solo game was lost, in a line. */
+function soloEnd(view: PlayerView): string {
+  if (view.endTriggered) return `The ${endCause(view)} ran out`
+  return 'No card that turn, and no coins left'
+}
+
+/**
  * The end of the game (plan M14): the crest drops in, the result appears,
- * both totals count up from zero, then the buttons. A tap does not skip it:
+ * both totals count up from zero, and the buttons come in right behind them. A tap does not skip it:
  * it is short, and it is the one moment the game is about. It opens over the board, and
  * its X, or a tap outside it, puts it away to look at the final position — the
  * decision panel then offers it back.
@@ -257,6 +314,7 @@ export function GameOver({
   // a game given up keeps the same crest and headline; a line under it says why
   const quitter = forfeitedBy(view.log)
   const reason = quitter === null ? null : quitter === view.seat ? 'You gave up' : `${opponentLabel} gave up`
+  const why = reason ?? (view.solo && result === 'lose' ? soloEnd(view) : null)
 
   /*
    * Online, the asking for another game: asked by nobody, Rematch and Main menu
@@ -295,7 +353,7 @@ export function GameOver({
     buttons = (
       <>
         <button type="button" className="btn-primary" onClick={playAgain.act} disabled={playAgain.waiting}>
-          {playAgain.waiting ? 'Requested…' : 'Rematch'}
+          {playAgain.waiting ? 'Requested…' : view.solo ? 'Play again' : 'Rematch'}
         </button>
         {leaving}
       </>
@@ -338,16 +396,20 @@ export function GameOver({
         <Crest result={result} />
       </motion.div>
       <motion.h2 {...step(0.35)}>{HEADLINE[result]}</motion.h2>
-      {reason ? (
+      {why ? (
         <motion.p className="game-over-reason" {...step(0.45)}>
-          {reason}
+          {why}
         </motion.p>
       ) : null}
       <motion.dl className="final-scores" {...step(0.55)}>
-        <Side side="you" label="You" avatar={art.avatarYou} player={view.you} />
-        <Side side="opponent" label={opponentLabel} avatar={opponentAvatar ?? art.avatarOpponent} player={view.opponent} />
+        <Side side="you" label="You" avatar={art.avatarYou} player={view.you} game={view} />
+        {view.solo ? (
+          <SoloSide view={view} />
+        ) : (
+          <Side side="opponent" label={opponentLabel} avatar={opponentAvatar ?? art.avatarOpponent} player={view.opponent} game={view} />
+        )}
       </motion.dl>
-      <motion.div className="game-over-actions" {...step(2.6)}>
+      <motion.div className="game-over-actions" {...step(0.9)}>
         {note ? <p className="rematch-note">{note}</p> : null}
         <div className="game-over-buttons">{buttons}</div>
       </motion.div>

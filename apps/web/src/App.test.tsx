@@ -14,6 +14,8 @@ function pick(name: string) {
 function choose(mode: 'Vs. Computer' | 'Vs. Player') {
   fireEvent.click(screen.getByRole('button', { name: 'Play' }))
   pick(mode)
+  // against the machine the next window asks which game
+  if (mode === 'Vs. Computer') pick('Standard')
 }
 
 /** Back at the front door, with Play to press. */
@@ -577,6 +579,8 @@ describe('App online', () => {
     expect(screen.queryByText('Easy')).toBeNull()
     choose('Vs. Computer')
     expect(screen.getByText('Hard')).toBeDefined()
+    fireEvent.click(screen.getByLabelText('Back'))
+    expect(screen.getByText('Standard')).toBeDefined()
     fireEvent.click(screen.getByLabelText('Back'))
     expect(screen.getByText('Vs. Player')).toBeDefined()
     // and one more Back is the front door

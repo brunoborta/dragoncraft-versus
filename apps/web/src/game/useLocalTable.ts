@@ -1,5 +1,5 @@
 import { toPlayerView } from '@dcv/engine'
-import type { GameState } from '@dcv/engine'
+import type { GameConfig, GameState } from '@dcv/engine'
 import type { Difficulty } from '@dcv/ai'
 import { useMemo, useState } from 'react'
 import { HUMAN_SEAT, MACHINE_SEAT } from './seats.js'
@@ -29,14 +29,19 @@ export function useLocalTable({
   level,
   pace = 'thinking',
   hold = false,
+  config,
 }: {
   seed: number
   level: Difficulty | null
   pace?: Pace
   /** The machine sits still (the debug panel's), to look at something without it moving on. */
   hold?: boolean
+  /** What kind of game: standard when left out. Fixed for as long as the table is. */
+  config?: GameConfig
 }): LocalTable {
-  const game = useGame(seed)
+  const game = useGame(seed, undefined, config)
+  // solo there is nobody to choose: the game is on as soon as the mode is
+  const playing = level !== null || config?.mode === 'solo'
   // the machine never moves while the screen is still showing something
   const [busy, setScreenBusy] = useState(false)
 
@@ -45,7 +50,7 @@ export function useLocalTable({
 
   const { state } = game
   const view = useMemo(() => toPlayerView(state, HUMAN_SEAT), [state])
-  const myTurn = level !== null && state.current === HUMAN_SEAT && state.phase !== 'ended'
+  const myTurn = playing && state.current === HUMAN_SEAT && state.phase !== 'ended'
 
   return {
     view,

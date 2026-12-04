@@ -1,4 +1,4 @@
-import { DECK, findMatch, key } from '@dcv/engine'
+import { DECK, FOUNTAIN_CARDS, findMatch, key, tokenId } from '@dcv/engine'
 import type { Board, DragonType, Hex, LogEntry, PlayerView, Seat, ShopCard, Token } from '@dcv/engine'
 
 /**
@@ -61,11 +61,29 @@ export type PresentationEvent = {
    * when the ability was borrowed through one.
    */
   | { kind: 'fireUp'; ability: DragonType; at: Hex | null; from?: Hex }
-  | { kind: 'move'; from: Hex; to: Hex; id: string; by: 'meat' | 'iron' }
+  | { kind: 'move'; from: Hex; to: Hex; id: string; by: 'meat' | 'iron' | 'flair' }
   | { kind: 'swap'; a: Hex; b: Hex; ids: [string, string] }
   /** The card and the three spaces it matched, found by the engine on the board as it stood. */
-  | { kind: 'score'; cardId: string; card: ShopCard | null; hexes: Hex[] }
+  | {
+      kind: 'score'
+      cardId: string
+      card: ShopCard | null
+      hexes: Hex[]
+      /** Drawn and lit up by the `reveal` before it: yours leaves from the hand, where it stands. */
+      revealed?: true
+    }
+  /**
+   * A Starburst, told one card at a time: the log says it in a line, or in a
+   * line and a score. `scores`: the card drawn, which the board completes (at
+   * `hexes`). `again`: the card drawn after it. `kept`: the card drawn, which
+   * it does not. `card` is null where it is the other side's to know.
+   */
+  | { kind: 'reveal'; outcome: 'scores' | 'again' | 'kept'; card: ShopCard | null; hexes: Hex[] }
   | { kind: 'coin' }
+  /** Sterling: the coin just spent, flipped. */
+  | { kind: 'flip'; heads: boolean }
+  /** The fountain put down on `to`, from the hands of whoever claimed a card. `from` is the space it had left. */
+  | { kind: 'fountain'; from: Hex | null; to: Hex }
   | { kind: 'endTurn' }
   /**
    * A takeback announced: the Undo arrow turns once on the pillow of whoever
@@ -180,6 +198,8 @@ export type ScriptMemory = {
   placedAt: Hex | null
   /** The plant whose ability chain is open: where the next vine grows from. */
   plantAt: Hex | null
+  /** Where the fountain stands, in a game with one on the board. */
+  fountainAt?: Hex | null
 }
 
 export const EMPTY_MEMORY: ScriptMemory = { held: null, draws: [], placedAt: null, plantAt: null }
@@ -190,13 +210,27 @@ export const EMPTY_MEMORY: ScriptMemory = { held: null, draws: [], placedAt: nul
  * already in the log, but the open decision says what is in hand — a `place`
  * names its token, a crystal pick names its draws.
  */
-export function memoryFromView(view: Pick<PlayerView, 'pending'>): ScriptMemory {
+export function memoryFromView(view: Pick<PlayerView, 'pending' | 'fountain'>): ScriptMemory {
+  const memory = memoryFromPending(view)
+  return view.fountain?.at ? { ...memory, fountainAt: view.fountain.at } : memory
+}
+
+function memoryFromPending(view: Pick<PlayerView, 'pending'>): ScriptMemory {
   const top = view.pending[view.pending.length - 1]
   const at = top && 'at' in top ? top.at : null
   if (top?.kind === 'place') return { ...EMPTY_MEMORY, held: top.token }
-  if (top?.kind === 'crystalPick') return { ...EMPTY_MEMORY, draws: [...top.tokens] }
+  if (top && 'tokens' in top) return { ...EMPTY_MEMORY, draws: [...top.tokens] }
   if (top?.kind === 'plant') return { ...EMPTY_MEMORY, placedAt: at, plantAt: at }
   return { ...EMPTY_MEMORY, placedAt: at }
+}
+
+/** A token by its id, for an entry that names one and does not carry it. */
+function tokenOf(id: string): Token {
+  if (id === 'buddy') return { kind: 'buddy', types: [] }
+  const types = id.split('+') as DragonType[]
+  const token: Token = types.length === 2 ? { kind: 'dual', types: [types[0], types[1]] } : { kind: 'single', type: types[0] }
+  if (tokenId(token) !== id) throw new Error(`presentation: no token ${id}`)
+  return token
 }
 
 function push(board: PresentedBoard, at: Hex, entry: PresentedToken): PresentedBoard {
@@ -214,6 +248,8 @@ function pop(board: PresentedBoard, at: Hex): { board: PresentedBoard; entry: Pr
   else next[space] = stack.slice(0, -1)
   return { board: next, entry }
 }
+
+const MOVER = { meatMove: 'meat', ironMove: 'iron', flairMove: 'flair' } as const
 
 /**
  * Turns log entries into events, walking the presented board forward one
@@ -233,6 +269,7 @@ export function script(
 ): { events: PresentationEvent[]; board: PresentedBoard; memory: ScriptMemory } {
   let board = start
   let { held, draws, placedAt, plantAt } = memory
+  let fountainAt = memory.fountainAt ?? null
   const events: PresentationEvent[] = []
   // the draw events of the current run, to mark as the crystal's when a pick follows
   let runDraws: PresentationEvent[] = []
@@ -280,6 +317,47 @@ export function script(
         plantAt = action.ability === 'plant' ? action.at : plantAt
         break
       }
+      case 'useFancy':
+        // what it draws is a new run, and two tokens to choose from are shown as a crystal's three are
+        draws = []
+        runDraws = []
+        crystalRun = action.fancy === 'taylor'
+        // given back to the bag, or put aside until the other is dealt with
+        if (action.fancy === 'precious' || action.fancy === 'taylor') held = null
+        events.push({ ...base, kind: 'coin', board })
+        break
+      case 'buyTurn':
+        events.push({ ...base, kind: 'coin', board })
+        break
+      case 'coinFlip':
+        events.push({ ...base, kind: 'flip', heads: action.heads, board })
+        break
+      case 'preciousPick':
+        held = tokenOf(action.token)
+        events.push({ ...base, kind: 'other', board })
+        break
+      case 'playKept':
+        held = action.token
+        events.push({ ...base, kind: 'other', board })
+        break
+      case 'moveFountain': {
+        // what stood there leaves the board: a stack to choose from, or a lone token kept
+        const under = board[key(action.to)] ?? []
+        board = { ...board }
+        delete board[key(action.to)]
+        draws = under.map((token) => token.token)
+        events.push({ ...base, kind: 'fountain', from: fountainAt, to: action.to, board })
+        fountainAt = action.to
+        break
+      }
+      case 'fountainKeep': {
+        // kept for the next turn, not in hand: the cushion shows it all the same (GameScreen)
+        if (!draws[action.index]) throw new Error('presentation: a token kept from no stack')
+        events.push({ ...base, kind: 'crystalKeep', tokens: draws, index: action.index, board })
+        draws = []
+        break
+      }
+      case 'taylorPick':
       case 'crystalPick': {
         const kept = draws[action.index]
         if (!kept) throw new Error('presentation: a crystal pick with no draws to pick from')
@@ -304,6 +382,7 @@ export function script(
         break
       }
       case 'meatMove':
+      case 'flairMove':
       case 'ironMove': {
         const lifted = pop(board, action.from)
         board = push(lifted.board, action.to, lifted.entry)
@@ -313,7 +392,7 @@ export function script(
           from: action.from,
           to: action.to,
           id: lifted.entry.id,
-          by: action.type === 'meatMove' ? 'meat' : 'iron',
+          by: MOVER[action.type],
           board,
         })
         break
@@ -325,8 +404,9 @@ export function script(
         events.push({ ...base, kind: 'swap', a: action.a, b: action.b, ids: [a.entry.id, b.entry.id], board })
         break
       }
+      case 'claimFountain':
       case 'scoreCard': {
-        const card = DECK.find((candidate) => candidate.id === action.cardId) ?? null
+        const card = [...DECK, ...FOUNTAIN_CARDS].find((candidate) => candidate.id === action.cardId) ?? null
         const hexes = card ? (findMatch(toBoard(board), card) ?? []) : []
         events.push({ ...base, kind: 'score', cardId: action.cardId, card, hexes, board })
         break
@@ -344,7 +424,7 @@ export function script(
     events[events.length - 1].held = held
   }
 
-  return { events, board, memory: { held, draws, placedAt, plantAt } }
+  return { events, board, memory: fountainAt ? { held, draws, placedAt, plantAt, fountainAt } : { held, draws, placedAt, plantAt } }
 }
 
 /**
@@ -400,10 +480,11 @@ export function unscript(
         break
       }
       case 'meatMove':
+      case 'flairMove':
       case 'ironMove': {
         const lifted = pop(board, action.to)
         board = push(lifted.board, action.from, lifted.entry)
-        const by = action.type === 'meatMove' ? 'meat' : 'iron'
+        const by = MOVER[action.type]
         events.push({ ...base, seq: nextSeq(), kind: 'move', from: action.to, to: action.from, id: lifted.entry.id, by, board })
         break
       }
@@ -415,6 +496,8 @@ export function unscript(
         events.push({ ...base, seq: nextSeq(), kind: 'swap', a: action.a, b: action.b, ids: [a.entry.id, b.entry.id], board })
         break
       }
+      case 'taylorPick':
+      case 'fountainKeep':
       case 'crystalPick': {
         if (!draws[action.index]) throw new Error('presentation: a pick taken back with nothing to pick from')
         // the kept token leaves the hand: the cushion is empty again, the choice open
@@ -498,11 +581,57 @@ export function markCrystalDraws(events: PresentationEvent[], count: number): vo
  */
 export type Held = { seat: Seat; token: Token }
 
+/** What may open over a placement and leave its token in hand: choices about cards, or about the board. */
+const OVER_THE_HAND: ReadonlySet<string> = new Set(['coinDiscard', 'drawCard', 'flair'])
+
 export function heldFromView(view: Pick<PlayerView, 'pending' | 'current'>): Held | null {
   // a coin spent before placing opens its cards over the placement: the token is still in hand under them
-  const open = view.pending.filter((pending) => pending.kind !== 'coinDiscard')
+  const open = view.pending.filter((pending) => !OVER_THE_HAND.has(pending.kind))
   const top = open[open.length - 1]
   return top?.kind === 'place' ? { seat: view.current, token: top.token } : null
+}
+
+/**
+ * Tokens drawn and put aside: a Taylor bought with one still in hand has its
+ * own token chosen, placed and fired up first, and the other waits its turn
+ * beside the cushion. The next to come back is the last.
+ */
+export function asideFromView(view: Pick<PlayerView, 'pending' | 'current'>): Token[] {
+  const waiting = view.pending.flatMap((pending) => (pending.kind === 'place' ? [pending.token] : []))
+  return heldFromView(view) ? waiting.slice(0, -1) : waiting
+}
+
+/**
+ * The same events with a Starburst's cards in them. `drawn` are the cards that
+ * came into the hand of whoever used it in this batch: the cards themselves
+ * when the hand is the viewer's, nulls when it is not.
+ */
+export function withReveals(events: readonly PresentationEvent[], drawn: readonly (ShopCard | null)[]): PresentationEvent[] {
+  const out: PresentationEvent[] = []
+  const between = (event: PresentationEvent, by: number) => ({ seat: event.seat, entry: event.entry, seq: event.seq + by, held: event.held })
+  /** A Starburst just used, its first card not yet accounted for. */
+  let open: PresentationEvent | null = null
+  for (const event of events) {
+    const { action } = event.entry
+    const starburst = event.kind === 'coin' && action.type === 'useFancy' && action.fancy === 'starburst'
+    if (event.kind === 'score' && (open || out[out.length - 1]?.entry.action.type === 'drawCard')) {
+      // scored as it was drawn, which only a Starburst does — with Oracle, drawn by choosing it
+      const { card, hexes } = event
+      out.push({ ...between(event, -0.5), kind: 'reveal', outcome: 'scores', card, hexes, board: event.board })
+      out.push({ ...event, revealed: true })
+      if (open && drawn.length > 0) out.push({ ...between(event, 0.5), kind: 'reveal', outcome: 'again', card: drawn[0], hexes: [], board: event.board })
+      open = null
+      continue
+    }
+    out.push(event)
+    if (starburst) open = event
+  }
+  // nothing scored: what it drew goes to the hand, once the coin (and its flip) are done
+  const last = out[out.length - 1]
+  if (open && last && drawn.length > 0) {
+    out.push({ ...between(last, 0.5), kind: 'reveal', outcome: 'kept', card: drawn[0], hexes: [], board: last.board })
+  }
+  return out
 }
 
 /**
@@ -511,6 +640,11 @@ export function heldFromView(view: Pick<PlayerView, 'pending' | 'current'>): Hel
  * the space from your first tap.
  */
 export const FLIGHT = 480
+
+/** How long a card takes from the deck to a hand, face down. */
+export const CARD_FLIGHT = 620
+/** When your Starburst's card, in the hand by then and read, lights up as one that scores. */
+export const LIGHTS_UP = 1250
 
 /** The slots of the choreography, in milliseconds: how long each moment holds the screen. */
 export const HOLD = {
@@ -527,6 +661,17 @@ export const HOLD = {
   vine: 850,
   score: 1400,
   coin: 1200,
+  /**
+   * A Starburst's card, face down from the deck to the hand that drew it
+   * (`CARD_FLIGHT`), and time to see it there: yours to read it, and longest
+   * when it lights up; theirs only to see that a card went to them.
+   */
+  reveal: { scores: 2600, again: 1500, kept: 1900 },
+  revealTheirs: 1300,
+  /** Sterling's flip, right after it. */
+  flip: 1100,
+  /** The opponent's fountain, from their cushion to the space they chose. */
+  fountain: 600,
   /** The Undo arrow's turn, before the play runs backwards. */
   undo: 680,
   /**
@@ -546,7 +691,7 @@ export const THEIRS = 0.8
  * that have no moment of their own (yet) take no time.
  */
 export function eventDuration(
-  event: Pick<PresentationEvent, 'kind'> & Partial<PresentationEvent>,
+  event: Pick<PresentationEvent, 'kind'> & Partial<PresentationEvent> & { outcome?: 'scores' | 'again' | 'kept' },
   seat: Seat,
   reduced: boolean,
 ): number {
@@ -577,6 +722,14 @@ export function eventDuration(
     case 'coin':
       // the same length for both sides: the opponent's coin is easy to miss, and it changes their hand
       return reduced ? HOLD.reduced * 2 : HOLD.coin
+    case 'reveal':
+      // reading takes as long with less motion
+      return mine ? HOLD.reveal[event.outcome ?? 'kept'] : HOLD.revealTheirs
+    case 'flip':
+      return reduced ? HOLD.reduced * 3 : HOLD.flip
+    case 'fountain':
+      // yours is over its space already, and only has to land
+      return reduced ? HOLD.reduced : mine ? HOLD.place : HOLD.fountain
     case 'undo':
       // the same for both sides: it is the one sign that the next moves are a takeback, not a play
       return reduced ? HOLD.reduced * 2 : HOLD.undo

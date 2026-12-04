@@ -1,4 +1,4 @@
-import type { Board, LogEntry, PlayerView } from '@dcv/engine'
+import type { Board, LogEntry, PlayerView, ShopCard } from '@dcv/engine'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ANIMATIONS_OFF, useReducedMotion } from '../motion.js'
 import { describeLogEntry } from './log.js'
@@ -16,6 +16,7 @@ import {
   takeBack,
   takenBack,
   toBoard,
+  withReveals,
 } from './presentation.js'
 import type { Held, PresentationEvent, PresentedBoard, ScriptMemory } from './presentation.js'
 
@@ -30,7 +31,7 @@ export type Presentation = {
   remaining: PresentationEvent[]
   /** True while there is still something to play. */
   playing: boolean
-  /** Plays everything left at once: a tap anywhere does this. */
+  /** Plays everything left at once: a tap anywhere does this. With a Starburst among it, only the step on screen. */
   skip: () => void
   /** The latest of the opponent's moves, worded for a screen reader. */
   announcement: string
@@ -48,6 +49,12 @@ type State = {
   queue: PresentationEvent[]
   event: PresentationEvent | null
   announcement: string
+}
+
+/** The cards that came into the hand of whoever acted, since the hands were these: theirs are only a count. */
+function drawnSince(before: { yours: readonly ShopCard[]; theirs: number }, view: PlayerView, added: readonly LogEntry[]): (ShopCard | null)[] {
+  if (added[0]?.seat === view.seat) return view.you.hand.filter((card) => !before.yours.some((held) => held.id === card.id))
+  return Array.from({ length: Math.max(0, view.opponent.handCount - before.theirs) }, () => null)
 }
 
 export type PresentationOptions = {
@@ -82,6 +89,8 @@ export function usePresentation(view: PlayerView, options: PresentationOptions =
 
   // what the script has consumed so far, and where it left the board
   const consumed = useRef<{ log: LogEntry[]; board: PresentedBoard; memory: ScriptMemory } | null>(null)
+  // the hands as last seen: what a Starburst drew is what is new in one
+  const hands = useRef({ yours: view.you.hand, theirs: view.opponent.handCount })
   if (consumed.current === null) {
     consumed.current = { log: view.log, board: presentBoard(view.board, nextId), memory: memoryFromView(view) }
   }
@@ -104,6 +113,8 @@ export function usePresentation(view: PlayerView, options: PresentationOptions =
 
   useEffect(() => {
     const before = consumed.current!
+    const handsBefore = hands.current
+    hands.current = { yours: view.you.hand, theirs: view.opponent.handCount }
     const added = newEntries(before.log, view.log)
 
     const snap = () => {
@@ -148,10 +159,19 @@ export function usePresentation(view: PlayerView, options: PresentationOptions =
 
     // the player's own crystal: its pick is still open, its draws belong to the arch of choices
     const top = view.pending[view.pending.length - 1]
-    if (top?.kind === 'crystalPick') markCrystalDraws(played.events, top.tokens.length)
+    if (top?.kind === 'crystalPick' || top?.kind === 'taylorPick') markCrystalDraws(played.events, top.tokens.length)
+
+    // a token a fancy was used over is in hand again once that is done: the log does not say so, the view does
+    const inHand = view.fancy ? heldFromView(view) : null
+    if (inHand && !played.memory.held) {
+      played.memory.held = inHand.token
+      const last = played.events[played.events.length - 1]
+      if (last && last.seat === inHand.seat) last.held = inHand.token
+    }
 
     consumed.current = { log: view.log, board: played.board, memory: played.memory }
     const theirs = added.filter((entry) => entry.seat !== view.seat)
+    const staged = view.fancy ? withReveals(played.events, drawnSince(handsBefore, view, added)) : played.events
     const announcement = theirs.length ? theirs.map((entry) => describeLogEntry(entry, view.seat)).join('. ') : ''
 
     setState((current) => {
@@ -164,7 +184,7 @@ export function usePresentation(view: PlayerView, options: PresentationOptions =
           announcement: announcement || current.announcement,
         }
       }
-      return { ...current, queue: [...current.queue, ...played.events], announcement: announcement || current.announcement }
+      return { ...current, queue: [...current.queue, ...staged], announcement: announcement || current.announcement }
     })
   }, [view, nextId, nextSeq])
 
@@ -197,6 +217,8 @@ export function usePresentation(view: PlayerView, options: PresentationOptions =
   const skip = useCallback(() => {
     setState((current) => {
       if (current.queue.length === 0 && !current.event) return current
+      // a Starburst is told in steps, and a tap is for the next one
+      if ([current.event, ...current.queue].some((event) => event?.kind === 'reveal')) return { ...current, event: null }
       return { ...current, shown: consumed.current!.board, held: heldFromView(latest.current), queue: [], event: null }
     })
   }, [])

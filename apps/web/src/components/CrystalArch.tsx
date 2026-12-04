@@ -16,6 +16,8 @@ const ARCH_TURN = 8
  * others go back in the bag. Hold one to see what it does, like the token in
  * the tray.
  *
+ * A Taylor's two, and the stack the fountain landed on, are chosen from here too.
+ *
  * Usually three, but fewer when the bag ran short — the arch takes whatever
  * the engine drew.
  */
@@ -24,12 +26,15 @@ export function CrystalArch({
   actions,
   onAct,
   arrival,
+  twins,
 }: {
   tokens: readonly Token[]
   actions: readonly Action[]
   onAct: (action: Action) => void
   /** Per slot: 0 landed, >0 ms until its flight lands here, <0 still queued behind. */
   arrival?: (index: number) => number
+  /** Per slot, the slot whose move it makes: two tokens alike are one choice (the fountain's). */
+  twins?: readonly number[]
 }) {
   const middle = (tokens.length - 1) / 2
   return (
@@ -42,7 +47,7 @@ export function CrystalArch({
           // the outer tokens stand on the tray; the middle rises toward the crown
           rise={(middle - Math.abs(index - middle)) * ARCH_RISE}
           turn={(index - middle) * ARCH_TURN}
-          action={actions.find((candidate) => candidate.type === 'crystalPick' && candidate.index === index)}
+          action={actions.find((candidate) => 'index' in candidate && candidate.index === (twins ? twins[index] : index))}
           arrival={arrival?.(index) ?? 0}
           onAct={onAct}
         />

@@ -27,7 +27,7 @@ export function endCause(view: Supplies): EndCause {
  * Where, in the log, the end went off — as the `seq` of the presentation
  * event the banner goes up before. The bag: the first draw of the batch (a
  * crystal's fire-up is followed by its three, and the banner comes before
- * them). The deck: right after the last end of turn or coin, the two things
+ * them). The deck: right after the last end of turn or coin, the things
  * that draw cards. Nothing that explains it: after the whole batch.
  */
 export function triggerPoint(added: readonly LogEntry[], offset: number, cause: EndCause): number {
@@ -37,7 +37,7 @@ export function triggerPoint(added: readonly LogEntry[], offset: number, cause: 
   } else {
     for (let index = added.length - 1; index >= 0; index--) {
       const type = added[index].action.type
-      if (type === 'endTurn' || type === 'spendCoin') return offset + index + 1
+      if (type === 'endTurn' || type === 'spendCoin' || type === 'useFancy') return offset + index + 1
     }
   }
   return offset + added.length

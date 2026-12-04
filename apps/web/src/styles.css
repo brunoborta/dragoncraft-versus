@@ -1295,6 +1295,8 @@ body {
   animation-delay: calc(var(--i) * 140ms);
 }
 .score-rings[data-side='1'] .score-ring { stroke: #f08aa0; fill: rgb(240 138 160 / 0.15); }
+.score-rings[data-hold] .score-ring { animation: token-fade 200ms ease-out var(--lights-up) both, score-ring-hold 700ms ease-in-out var(--lights-up) infinite alternate; }
+@keyframes score-ring-hold { from { opacity: 0.55; stroke-width: 1.4; } to { opacity: 1; stroke-width: 2.4; } }
 @keyframes score-ring {
   0% { opacity: 0; stroke-width: 3; }
   15% { opacity: 1; }
@@ -1538,6 +1540,7 @@ body {
   text-align: left;
 }
 .game-debug-section button:disabled { opacity: 0.35; cursor: default; }
+.game-debug-fancies { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
 .game-debug-tokens { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
 .game-debug-tokens button { min-width: 0; padding: 2px 0; text-align: center; }
 .game-debug-tokens svg { display: block; width: 20px; height: 20px; margin: 0 auto; }
@@ -2528,6 +2531,8 @@ body {
 .final-worth { width: 5cqw; height: auto; }
 .final-fan { position: relative; display: grid; place-items: center; height: 100%; }
 .final-fan img { grid-area: 1 / 1; height: 4.5cqw; width: auto; transform-origin: 50% 90%; filter: drop-shadow(0 0.3cqw 0.4cqw rgb(0 0 0 / 0.5)); }
+/* a fountain card: the same card in blue */
+.final-fan img[data-fountain] { filter: sepia(1) saturate(4.5) hue-rotate(172deg) brightness(0.62) contrast(1.1) drop-shadow(0 0.3cqw 0.4cqw rgb(0 0 0 / 0.5)); }
 /* none scored: dashed outlines where the cards would be, like a spent coin's slot */
 .final-card-slot { grid-area: 1 / 1; width: 3.15cqw; height: 4.5cqw; border: 0.3cqw dashed rgb(217 180 90 / 0.65); border-radius: 0.5cqw; transform-origin: 50% 90%; }
 /* the coins kept, side by side, a dashed slot for each spent */
@@ -2589,3 +2594,290 @@ body {
 .game-over-buttons button:disabled { filter: saturate(0.5) brightness(0.85); cursor: default; }
 .game-over-buttons button.rematch-yes, .game-over-buttons button.rematch-no { flex-basis: 30cqw; display: grid; place-items: center; }
 .rematch-yes .icon, .rematch-no .icon { width: 6cqw; height: 6cqw; }
+
+/* ---------- game modes ---------- */
+
+/*
+ * The medallions, in the board's corner right over the coins: the fancies a
+ * coin buys, and over them the fountain. Under whatever is asked on the board.
+ */
+.table-medals { position: absolute; left: 0; bottom: 8px; z-index: 2; display: grid; gap: 6px; justify-items: start; pointer-events: none; }
+.table-medals button { pointer-events: auto; }
+.fancy-medals { display: flex; gap: 6px; }
+/* still on their way from the screen that introduced them */
+.fancy-medals[data-away] { visibility: hidden; }
+.table-medal {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--forest-900);
+  border: 2px solid var(--brass-400);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.5);
+  cursor: pointer;
+}
+.fancy-medal[data-kind='active'] { border-color: #e08fb0; }
+/* a coin could buy it this moment */
+.fancy-medal[data-usable] { box-shadow: 0 0 0 2px rgb(255 194 216 / 0.9), 0 0 12px rgb(240 140 180 / 0.8); }
+.fancy-medal .fancy-portrait { width: 100%; height: 100%; border-radius: 50%; }
+/* it is being used, by you or by the opponent: the coin is on its way to it */
+.fancy-medal[data-firing] { z-index: 1; animation: medal-fires 620ms ease-in-out infinite alternate; }
+@keyframes medal-fires { from { box-shadow: 0 0 0 2px #ffc2d8, 0 0 10px rgb(240 140 180 / 0.7); } to { transform: scale(1.28); box-shadow: 0 0 0 3px #ffe0ec, 0 0 26px rgb(255 170 205 / 1); } }
+.fancy-portrait { display: block; flex: none; object-fit: cover; }
+
+.fountain-medal { background: radial-gradient(circle at 50% 35%, #3c6a5d, #14302a 75%); border-color: #9cc4b6; }
+.fountain-medal > svg { display: block; width: 100%; height: 100%; padding: 3px; }
+.fountain-medal[aria-expanded='true'] { box-shadow: 0 0 0 2px #dff2ea, 0 3px 8px rgb(0 0 0 / 0.5); }
+.medal-count { position: absolute; right: -5px; bottom: -3px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--forest-900); border: 1px solid #9cc4b6; color: var(--brass-200); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+.fountain-medal[data-completes] { box-shadow: 0 0 0 2px var(--completes), 0 0 14px var(--completes); }
+/* one of its cards can be claimed: as loud as a card in hand that can be scored */
+.fountain-medal[data-ready] { border-color: #ffd86a; box-shadow: 0 0 0 2px #ffd86a, 0 0 16px rgb(255 216 106 / 0.95); animation: fountain-ready 1.2s ease-in-out infinite; }
+.fountain-medal .card-ready { top: -11px; padding: 1px 8px; font-size: 11px; }
+@keyframes fountain-ready { 50% { transform: translateY(-2px); } }
+
+/* the fountain cards, slid in from off the screen over your side of the table; the board stays in sight */
+.fountain-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 56px;
+  z-index: 8;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgb(32 66 56 / 0.98), rgb(12 30 24 / 0.98));
+  border: 1.5px solid #9cc4b6;
+  box-shadow: 0 8px 26px rgb(0 0 0 / 0.65);
+  color: #dbe9e2;
+  animation: drawer-in 300ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.fountain-drawer[data-leaving] { animation: drawer-out 260ms ease-in both; }
+@keyframes drawer-in { from { transform: translateX(calc(-100% - 20px)); } }
+@keyframes drawer-out { to { transform: translateX(calc(-100% - 20px)); } }
+.drawer-head { display: flex; align-items: center; gap: 10px; }
+.drawer-head h2 { margin: 0; font-family: var(--font-display); font-size: 17px; color: var(--brass-200); }
+.drawer-claimed { margin-left: auto; font-size: 12px; }
+.drawer-close { display: grid; place-items: center; width: 32px; height: 32px; margin: -4px -4px -4px 0; padding: 0; border: 0; background: none; color: var(--brass-200); cursor: pointer; }
+.drawer-close .icon { width: 16px; height: 16px; }
+.drawer-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 12px; padding: 4px 6px 0 0; }
+.drawer-cards[data-count='1'], .drawer-cards[data-count='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.drawer-cards .card { height: 78px; }
+.drawer-cards .card[data-ready], .drawer-cards .card[data-ready]:active { transform: translateY(-3px); }
+/* a line of four runs from corner to corner: the star takes one of the others */
+.drawer-cards .card-rep { width: 30px; height: 30px; top: -9px; left: auto; right: -8px; font-size: 13px; }
+.drawer-note { margin: 0; font-size: 12px; text-align: center; color: #b5ccc2; }
+
+/* what Oracle shows: the next two of the deck, lying on it. Wider than the corner, they reach in over the table and not off the screen */
+.bag-corner { grid-template-columns: 100%; }
+.oracle-cards { display: flex; justify-content: flex-end; justify-self: end; margin: -2px 2px -2px 0; padding: 0; background: none; border: 0; cursor: pointer; }
+.oracle-card { display: grid; flex: none; width: 46px; height: 38px; padding: 2px; border-radius: 6px; background: var(--parchment); border: 1.5px solid var(--brass-400); box-shadow: 0 3px 7px rgb(0 0 0 / 0.45); }
+.oracle-card + .oracle-card { margin-left: -6px; }
+.oracle-card:first-child { rotate: -3deg; }
+.oracle-card:last-child:not(:first-child) { rotate: 3deg; }
+.oracle-card .pattern { width: 100%; height: 100%; min-height: 0; }
+
+/* the fancies leaving for the table: Maple's flight to his seat, with a swell before it */
+.fancy-flight { border: 2px solid var(--brass-400); box-shadow: 0 8px 24px rgb(0 0 0 / 0.6); animation-name: fancy-fly; }
+@keyframes fancy-fly {
+  from { transform: translate(var(--from-x), var(--from-y)); width: var(--from-size); height: var(--from-size); }
+  22% { transform: translate(calc(var(--from-x) - var(--from-size) * 0.25), calc(var(--from-y) - var(--from-size) * 0.25)); width: calc(var(--from-size) * 1.5); height: calc(var(--from-size) * 1.5); }
+  to { transform: translate(var(--to-x), var(--to-y)); width: var(--to-size); height: var(--to-size); }
+}
+
+/* a card off the deck, face down, on its way to a hand */
+.deck-card { position: absolute; width: 74px; height: 56px; margin: -28px 0 0 -37px; border-radius: 9px; border: 2px solid var(--brass-400); background: repeating-linear-gradient(45deg, rgb(217 180 90 / 0.16) 0 4px, transparent 4px 9px), linear-gradient(135deg, #2b5a40, #14301f); box-shadow: 0 8px 18px rgb(0 0 0 / 0.6); }
+/* and turned up in the fan as it lands; scored, it leaves its place empty */
+.fan-slot[data-guest] .card { animation: guest-lands 320ms cubic-bezier(0.2, 0.8, 0.3, 1.15) 560ms both; }
+@keyframes guest-lands { from { opacity: 0; scale: 0.7; rotate: y 80deg; filter: brightness(1.8); } }
+.fan-slot[data-guest='leaving'] { visibility: hidden; }
+.fan-slot[data-guest='leaving'] .card { animation: none; }
+
+/* solo: the card to claim, where an opponent would be */
+.solo-plate { border-radius: 16px; gap: 8px; }
+.solo-goal { position: relative; display: flex; align-items: center; justify-content: center; color: #173526; font: inherit; font-weight: 700; cursor: pointer; }
+.solo-goal svg { flex: none; display: block; }
+.solo-goal[data-completes] { box-shadow: 0 0 0 2px var(--completes), 0 0 12px var(--completes); }
+.solo-goal { flex: none; gap: 1px; height: 40px; padding: 0 8px; font-size: 16px; border-radius: 11px; border: 1.5px solid var(--brass-400); background: linear-gradient(180deg, #d5e5d9, #a4c2ae); }
+.solo-goal[data-ready] { border-color: #ffd86a; box-shadow: 0 0 0 2px #ffd86a, 0 0 14px rgb(255 216 106 / 0.9); animation: fountain-ready 1.2s ease-in-out infinite; }
+.solo-goal[data-waiting] { min-width: 104px; opacity: 0.7; }
+.solo-count { display: grid; justify-items: end; margin-left: auto; min-width: 0; line-height: 1.15; color: var(--brass-200); white-space: nowrap; }
+.solo-count strong { font-size: 17px; font-family: var(--font-display); font-variant-numeric: lining-nums; }
+.solo-count .seed { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: #b9c5bd; }
+
+/* the fountain, on its space */
+.fountain-piece { pointer-events: none; }
+/* put down: the last of the way, from where it hovered */
+.fountain-piece[data-landing] .fountain-drop-in { animation: fountain-land 320ms cubic-bezier(0.4, 0, 0.9, 0.6) both; }
+@keyframes fountain-land { from { transform: translateY(-4.2px); } 75% { transform: translateY(0.3px); } to { transform: translateY(0); } }
+/* chosen, not confirmed: as it would stand, breathing a little */
+.fountain-piece[data-preview] .fountain-drop-in { animation: fountain-chosen 1.3s ease-in-out infinite; }
+@keyframes fountain-chosen { 50% { transform: scale(0.93); opacity: 0.82; } }
+.fountain-foot { fill: #2f4f46; }
+.fountain-rim { fill: #7fa396; stroke: #cfe3da; stroke-width: 0.5; }
+.fountain-water { fill: #3f9fc4; stroke: #2f5b52; stroke-width: 0.7; }
+.fountain-ripple { fill: none; stroke: #bfe6f5; stroke-width: 0.35; opacity: 0.8; }
+.fountain-drop { fill: #eefaff; }
+.fountain-spout { fill: #9dbcb0; stroke: #2f5b52; stroke-width: 0.5; }
+.fountain-spout-top { fill: #eefaff; }
+@media (prefers-reduced-motion: reduce) {
+  .fountain-piece[data-landing] .fountain-drop-in, .fountain-piece[data-preview] .fountain-drop-in { animation: none; }
+  .fountain-medal[data-ready], .fancy-medal[data-firing], .fountain-drawer, .fan-slot[data-guest] .card { animation: none; }
+}
+
+/* drawn and put aside for a Taylor: small, beside the cushion it comes back to */
+.held-aside { position: absolute; left: calc(100% + 14px); bottom: 38px; display: grid; justify-items: center; gap: 1px; animation: aside-in 320ms ease-out both; pointer-events: none; }
+.held-aside svg { width: 34px; height: 36px; filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.5)); }
+.held-aside span { padding: 0 7px; border-radius: 999px; background: var(--forest-900); color: var(--brass-200); font-size: 10px; font-weight: 700; line-height: 14px; }
+@keyframes aside-in { from { transform: translate(-78px, 18px) scale(1.8); } }
+.held-glyph[data-back] { animation: aside-back 320ms ease-out both; }
+@keyframes aside-back { from { transform: translate(78px, -24px) scale(0.55); } }
+@media (prefers-reduced-motion: reduce) { .held-aside, .held-glyph[data-back] { animation: none; } }
+
+/* the choices over the tray: between the board and the hand, and out of both */
+.picker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgb(12 26 19 / 0.92);
+  border: 1.5px solid var(--brass-400);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.55);
+}
+.picker button { position: relative; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.picker-token { width: 42px; height: 44px; background: none; border: 0; }
+.picker-token svg { display: block; width: 100%; height: 100%; }
+.picker-count {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--forest-900);
+  border: 1px solid var(--brass-400);
+  color: var(--brass-200);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.picker-card {
+  display: grid;
+  place-items: center;
+  width: 100px;
+  height: 74px;
+  border-radius: 10px;
+  background: var(--parchment);
+  border: 2px solid var(--brass-400);
+}
+.picker-card .pattern { width: 88px; height: 64px; }
+.picker button.picker-deck { background: linear-gradient(180deg, #2b5a40, #14301f); color: var(--brass-200); font-weight: 700; align-content: center; }
+
+/* buying with the coin */
+.spend-prompt .prompt-text { flex: 0 1 auto; }
+.spend-prompt .prompt-actions { flex: 1; flex-wrap: nowrap; }
+.prompt-head.spend-prompt .btn-secondary { min-height: 38px; padding: 0 11px; font-size: 14px; white-space: nowrap; }
+.prompt-head.spend-prompt .spend-cancel { padding: 0 9px; }
+.spend-cancel .icon { width: 16px; height: 16px; }
+.coin-purse[aria-expanded='true'] { border-color: #ffd86a; box-shadow: 0 0 0 2px rgb(255 216 106 / 0.6); }
+
+/* Sterling's flip */
+.flip { position: absolute; display: grid; justify-items: center; gap: 6px; translate: -50% -50%; perspective: 400px; }
+.flip img { width: 84px; height: 84px; filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.6)); }
+.flip[data-heads='false'] img { filter: grayscale(0.8) brightness(0.8) drop-shadow(0 6px 10px rgb(0 0 0 / 0.6)); }
+.flip span { padding: 4px 14px; border-radius: 999px; background: var(--forest-900); border: 1.5px solid var(--brass-400); color: var(--brass-200); font-family: var(--font-display); font-weight: 700; }
+
+/* a fancy, to be read */
+.fancy-card { display: flex; gap: 12px; padding: 10px; border-radius: 14px; border: 1.5px solid var(--brass-400); background: linear-gradient(180deg, rgb(24 48 36 / 0.9), rgb(12 26 19 / 0.9)); color: #dbe3dd; }
+.fancy-card[data-kind='active'] { border-color: #e08fb0; background: linear-gradient(180deg, #4a2038, #2a1020); }
+.fancy-card .fancy-portrait { width: 76px; height: 76px; border-radius: 12px; }
+.fancy-body { min-width: 0; display: grid; gap: 4px; align-content: start; }
+.fancy-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; }
+.fancy-head strong { font-family: var(--font-display); font-size: 17px; color: var(--brass-200); }
+.fancy-kind { font-size: 12px; color: #b9c5bd; white-space: nowrap; }
+.fancy-text, .fancy-note, .fancy-by { margin: 0; font-size: 14px; line-height: 1.3; }
+.fancy-note { font-size: 12.5px; font-style: italic; color: #b9c5bd; }
+.fancy-by { font-size: 12.5px; font-weight: 700; color: var(--brass-200); }
+.dialog-cards { display: flex; justify-content: center; gap: 16px; padding: 10px 0 4px; }
+.dialog-cards .card { flex: 0 1 150px; min-width: 0; }
+.use-fancy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+.fancy-draft { display: flex; flex-direction: column; gap: 10px; }
+.fancy-draft .btn-primary { min-height: 46px; flex: none; }
+.fancy-leave { padding: 6px 14px; border-radius: var(--radius-pill); font: inherit; font-size: 13px; font-weight: 700; }
+.modal > button.btn-primary:disabled { opacity: 0.45; cursor: default; }
+.fancy-list { display: grid; gap: 6px; min-height: 0; padding: 3px; overflow-y: auto; overscroll-behavior: contain; }
+.fancy-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 12px;
+  border: 1.5px solid rgb(217 180 90 / 0.45);
+  background: rgb(24 48 36 / 0.9);
+  color: #dbe3dd;
+  font: inherit;
+  text-align: left;
+}
+.fancy-option[data-kind='active'] { background: #3a1a2c; border-color: rgb(224 143 176 / 0.55); }
+.fancy-option > span { flex: 1; min-width: 0; }
+.fancy-option .fancy-portrait { width: 46px; height: 46px; border-radius: 10px; }
+.fancy-option .fancy-head strong { font-size: 15px; }
+.fancy-option .fancy-text { display: block; font-size: 12.5px; line-height: 1.25; }
+.fancy-option[aria-selected='true'] { border-color: #ffd86a; box-shadow: 0 0 0 2px #ffd86a; }
+.fancy-option:disabled { opacity: 0.55; }
+
+/* three cards or more fill the row: turned, their corners reach past it, so they are dealt a little room at the sides */
+.hand[data-count='3'] .hand-cards { gap: 6px; padding-inline: 12px; }
+.hand[data-count='4'] .hand-cards, .hand[data-count='5'] .hand-cards { gap: 5px; padding-inline: 18px; }
+/* a hand past five: Trinity's three, a Starburst's extra, and a coin's two */
+.hand[data-count='6'] .fan-slot, .hand[data-count='7'] .fan-slot { flex-basis: 60px; }
+.hand[data-count='6'] .hand-cards, .hand[data-count='7'] .hand-cards { gap: 3px; padding-inline: 24px; }
+
+/* the end of a solo game: beside your score, what you played against */
+.final-solo { gap: 2cqw; color: #f3e6c0; }
+.final-solo p { margin: 0; }
+.final-solo small { font-family: var(--font-body, inherit); font-size: 3cqw; font-weight: 400; }
+.final-solo-count { font-family: var(--font-display); font-size: 6cqw; font-weight: 800; line-height: 1.1; }
+.final-fountains { display: grid; grid-template-columns: repeat(6, 5.2cqw); gap: 0.9cqw; }
+.final-fountains svg { width: 100%; opacity: 0.25; filter: grayscale(1); }
+.final-fountains svg[data-claimed] { opacity: 1; filter: none; }
+/* the ranks, best first; yours lit, and the ones above it still to reach */
+.final-ranks { width: 94%; border-collapse: separate; border-spacing: 0; border: 0.25cqw solid rgb(217 180 90 / 0.45); border-radius: 2cqw; background: rgb(0 0 0 / 0.22); font-size: 3.4cqw; line-height: 1; }
+.final-ranks td { padding: 1cqw 1.6cqw; text-align: left; opacity: 0.62; }
+.final-ranks td:first-child { width: 8cqw; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+.final-ranks tr + tr td { border-top: 0.2cqw solid rgb(217 180 90 / 0.2); }
+.final-ranks tr[aria-current] td { opacity: 1; font-weight: 800; color: #2a1a0c; background: linear-gradient(180deg, #ffe69a, #e0ab3e); }
+.final-ranks tr[aria-current] td:first-child { border-radius: 1cqw 0 0 1cqw; }
+.final-ranks tr[aria-current] td:last-child { border-radius: 0 1cqw 1cqw 0; }
+
+/* the row above the board never runs off the side: on the narrowest phones the three round buttons stand a little closer */
+.top-bar { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 399px) {
+  .top-row { gap: 5px; }
+  .top-buttons { gap: 4px; }
+  /* and the name leaves room for a score of two figures */
+  .top-row .plate { gap: 6px; padding-right: 8px; }
+  .top-row .plate-name { font-size: 14px; }
+  .top-row .plate-stats { gap: 6px; }
+  .top-row .stat { gap: 2px; }
+}
+
+@media (max-height: 720px) {
+  .table-medal { width: 42px; height: 42px; }
+  .drawer-cards .card { height: 66px; }
+  .fountain-drawer { bottom: 50px; gap: 6px; padding: 8px 10px; }
+  .solo-goal { height: 36px; }
+  .picker-card { height: 64px; }
+  .picker-card .pattern { height: 54px; }
+  .fancy-draft { gap: 7px; }
+}

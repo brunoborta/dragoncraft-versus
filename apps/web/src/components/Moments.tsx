@@ -5,9 +5,10 @@ import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useArt } from '../art/ArtContext.js'
 import { HEX_SIZE, hexCenter, hexOnScreen, hexPoints } from '../geometry.js'
 import type { PresentationEvent } from '../game/presentation.js'
-import { FLIGHT, HOLD } from '../game/presentation.js'
+import { CARD_FLIGHT, FLIGHT, HOLD, LIGHTS_UP } from '../game/presentation.js'
 import { useReducedMotion } from '../motion.js'
 import { DRAGON_THEME } from '../theme.js'
+import { FountainGlyph } from './FountainGlyph.js'
 import { STONE_SCALE, TOKEN_RADIUS } from './HexCell.js'
 import { DEF } from './SvgDefs.js'
 import { StarIcon, UndoIcon } from './icons.js'
@@ -303,6 +304,68 @@ export function PlaceFlight({
   )
 }
 
+/**
+ * The fountain between its space and a cushion: `up` from the space it leaves
+ * to the cushion of whoever claimed a card, and `down` from the opponent's to
+ * the space they chose. (Yours needs no flight down: like your tokens it is
+ * hovering over the space already.) Takes `duration`, and whatever it flies to
+ * shows it once it is there.
+ */
+export function FountainFlight({
+  way,
+  at,
+  side,
+  duration,
+  within,
+}: {
+  way: 'up' | 'down'
+  /** Its space; null, up from beside the board, where it stood until now. */
+  at: Hex | null
+  side: 'you' | 'opponent'
+  duration: number
+  within: HTMLElement | null
+}) {
+  const reduced = useReducedMotion()
+  const [path, setPath] = useState<{ from: Point; to: Point; size: number; scale: [number, number] } | null>(null)
+  useLayoutEffect(() => {
+    const home = heldSpot(side, within)
+    const hex = at && hexOnScreen(within?.querySelector<SVGSVGElement>('svg.board'), within, at)
+    const space = hex ?? (at ? null : centreOf('.fountain-medal', within))
+    if (!space || !home) return
+    // the glyph's box is 20 board units wide: that is its size on its space, and the cushion's own on the cushion
+    const onBoard = (hex ? 20 * hex.unit : slotSize('.fountain-medal svg', within)) / home.size
+    const spot = { x: home.x, y: home.y }
+    setPath(
+      way === 'up'
+        ? { from: space, to: spot, size: home.size, scale: [onBoard, 1] }
+        : { from: spot, to: space, size: home.size, scale: [1, onBoard] },
+    )
+  }, [way, at, side, within])
+
+  if (!path || reduced) return null
+  const { from, to, size, scale } = path
+  const top = Math.min(from.y, to.y) - 40
+  return (
+    <div className="draw-flight" data-side={side} aria-hidden="true">
+      <motion.div
+        className="draw-token fountain-flight"
+        style={{ left: 0, top: 0, width: size, height: size * 1.075, margin: `${-size / 2}px 0 0 ${-size / 2}px` }}
+        initial={{ x: from.x, y: from.y, scale: scale[0] }}
+        animate={{
+          x: [from.x, (from.x + to.x) / 2, to.x],
+          y: [from.y, top, to.y],
+          scale: [scale[0], Math.max(...scale) * 1.25, scale[1]],
+          transition: { duration: duration / 1000, times: [0, 0.5, 1], ease: 'easeInOut' },
+        }}
+      >
+        <svg viewBox="-10 -10 20 21.5">
+          <FountainGlyph />
+        </svg>
+      </motion.div>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------- M7, M8: travel ----- */
 
 /**
@@ -581,8 +644,10 @@ export function Landing({ at, mine }: { at: Hex; mine: boolean }) {
  * (A placement's landing outlives its event: `useLanding`. The flights to and
  * from a hand are HTML: `DrawFlight`, `PlaceFlight`.)
  */
-export function BoardMoment({ event }: { event: PresentationEvent | null }) {
+export function BoardMoment({ event, viewer }: { event: PresentationEvent | null; viewer?: Seat }) {
   if (!event) return null
+  // what the opponent's Starburst drew is not seen before it scores, nor where it fits
+  if (event.kind === 'reveal' && viewer !== undefined && event.seat !== viewer) return null
   const tokenAt = (hex: Hex, id: string) => event.board[`${hex.q},${hex.r}`]?.find((entry) => entry.id === id)?.token
 
   switch (event.kind) {
@@ -603,10 +668,12 @@ export function BoardMoment({ event }: { event: PresentationEvent | null }) {
         </>
       )
     }
+    case 'reveal':
     case 'score':
       // M10: the three spaces of the pattern light up one after the other
       return (
-        <g className="score-rings" data-side={event.seat}>
+        // a card lit up in the hand keeps them lit until it leaves
+        <g className="score-rings" data-side={event.seat} data-hold={event.kind === 'reveal' || undefined} style={{ '--lights-up': `${LIGHTS_UP}ms` } as React.CSSProperties}>
           {event.hexes.map((hex, index) => {
             const c = hexCenter(hex)
             return (
@@ -692,13 +759,15 @@ export function ScoreMoment({
 }) {
   const reduced = useReducedMotion()
   const mine = event.seat === seat
-  const [path, setPath] = useState<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null)
+  const [path, setPath] = useState<{ hand: Point | null; from: Point; to: Point } | null>(null)
 
   useLayoutEffect(() => {
     const from = centreOf('.board', within)
+    // a Starburst's card of yours stands lit in the hand: it sets off from there, and from there on it is any card scored
+    const hand = event.revealed && mine ? centreOf('.fan-slot[data-guest]', within) : null
     const to = centreOf(mine ? '.player-bar .plate' : '.top-row .plate', within)
-    if (from && to) setPath({ from, to })
-  }, [within, mine])
+    if (from && to) setPath({ hand, from, to })
+  }, [within, mine, event.revealed])
 
   if (!event.card || !path) return null
   const hold = (event.seat === seat ? HOLD.score : HOLD.score * 0.8) / 1000
@@ -707,15 +776,15 @@ export function ScoreMoment({
       <motion.div
         className="score-card"
         style={{ left: 0, top: 0 }}
-        initial={{ x: path.from.x, y: path.from.y, scale: 0.6, opacity: 0 }}
+        initial={path.hand && !reduced ? { ...path.hand, scale: 0.85, opacity: 1 } : { x: path.from.x, y: path.from.y, scale: 0.6, opacity: 0 }}
         animate={
           reduced
             ? { opacity: [0, 1, 1, 0], transition: { duration: hold } }
             : {
-                x: [path.from.x, path.from.x, path.from.x, path.to.x],
-                y: [path.from.y, path.from.y - 10, path.from.y - 10, path.to.y],
-                scale: [0.6, 1.1, 1, 0.25],
-                opacity: [0, 1, 1, 0.2],
+                x: [(path.hand ?? path.from).x, path.from.x, path.from.x, path.to.x],
+                y: [(path.hand ?? path.from).y, path.from.y - 10, path.from.y - 10, path.to.y],
+                scale: [path.hand ? 0.85 : 0.6, 1.1, 1, 0.25],
+                opacity: [path.hand ? 1 : 0, 1, 1, 0.2],
                 transition: { duration: hold, times: [0, 0.3, 0.6, 0.92], ease: 'easeInOut' },
               }
         }
@@ -731,6 +800,43 @@ export function ScoreMoment({
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+''/**
+ * A card drawn, on its way from the deck to the hand of whoever drew it, face
+ * down: yours to its place in the fan, where it turns up (Hand), theirs to
+ * their plate. What comes of it is told there, and by the same moments as
+ * always: a Starburst is only cards drawn and a card scored.
+ */
+export function DeckFlight({ event, seat, within }: { event: Extract<PresentationEvent, { kind: 'reveal' }>; seat: Seat; within: HTMLElement | null }) {
+  const reduced = useReducedMotion()
+  const mine = event.seat === seat
+  const [path, setPath] = useState<{ from: Point; to: Point } | null>(null)
+  useLayoutEffect(() => {
+    const from = centreOf('.deck-count', within)
+    const to = (mine && centreOf('.fan-slot[data-guest]', within)) || centreOf(mine ? '.hand' : '.top-row .plate-stats', within)
+    if (from && to) setPath({ from, to })
+  }, [within, mine])
+  if (!path || reduced) return null
+  const { from, to } = path
+  return (
+    <div className="score-moment" aria-hidden="true">
+      <motion.div
+        className="deck-card"
+        style={{ left: 0, top: 0 }}
+        initial={{ x: from.x, y: from.y, scale: 0.5, opacity: 0 }}
+        animate={{
+          x: [from.x, (from.x + to.x) / 2, to.x],
+          y: [from.y, Math.min(from.y, to.y) - 46, to.y],
+          scale: [0.5, 1.15, mine ? 1 : 0.45],
+          rotate: [0, mine ? -10 : 8, 0],
+          opacity: 1,
+          transition: { duration: CARD_FLIGHT / 1000, times: [0, 0.5, 1], ease: 'easeInOut' },
+        }}
+        onAnimationComplete={() => setPath(null)}
+      />
     </div>
   )
 }
@@ -757,6 +863,9 @@ function CardFace({ card }: { card: ShopCard }) {
  * and flies to the middle of the board, where it grows, turns and fades — the
  * same for whoever spent it, so neither side misses it. For you, the two cards
  * it buys then arrive in your hand, which cannot be marked until this ends.
+ *
+ * Spent on a fancy it goes to that fancy's medallion, whoever's coin it is:
+ * that is what says which one was used.
  */
 export function CoinMoment({
   event,
@@ -770,13 +879,15 @@ export function CoinMoment({
   const art = useArt()
   const reduced = useReducedMotion()
   const mine = event.seat === seat
+  const { action } = event.entry
+  const fancy = action.type === 'useFancy' ? action.fancy : null
   const [path, setPath] = useState<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null)
 
   useLayoutEffect(() => {
     const from = centreOf(mine ? '.coin-purse' : '.top-row .plate-stats', within)
-    const to = centreOf('.board-area svg.board', within) ?? centreOf('.board-area', within)
+    const to = (fancy && centreOf(`.fancy-medal[data-fancy="${fancy}"]`, within)) || centreOf('.board-area svg.board', within) || centreOf('.board-area', within)
     setPath(from && to ? { from, to } : null)
-  }, [within, mine])
+  }, [within, mine, fancy])
 
   if (!path) return null
   const { from, to } = path
@@ -796,13 +907,44 @@ export function CoinMoment({
                 // out of its place, across to the middle of the board, a turn there, and gone
                 x: [from.x, to.x, to.x, to.x],
                 y: [from.y, to.y, to.y, to.y],
-                scale: [0.8, 2, 2.3, 1.6],
+                scale: fancy ? [0.8, 1.5, 1.3, 0.5] : [0.8, 2, 2.3, 1.6],
                 rotateY: [0, 540, 900, 1080],
                 opacity: [1, 1, 1, 0],
                 transition: { duration: hold, times: [0, 0.45, 0.75, 1], ease: 'easeInOut' },
               }
         }
       />
+    </div>
+  )
+}
+
+/**
+ * Sterling's flip: the coin turns over the board and comes up one way or the
+ * other, with what that means written under it. The same for both sides.
+ */
+export function FlipMoment({ event, within }: { event: Extract<PresentationEvent, { kind: 'flip' }>; within: HTMLElement | null }) {
+  const art = useArt()
+  const reduced = useReducedMotion()
+  const [at, setAt] = useState<Point | null>(null)
+  useLayoutEffect(() => setAt(centreOf('.board-area', within)), [within])
+  if (!at) return null
+  return (
+    <div className="coin-moment" aria-hidden="true">
+      <motion.div
+        className="flip"
+        data-heads={event.heads}
+        style={{ left: at.x, top: at.y }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0], transition: { duration: (reduced ? HOLD.reduced * 3 : HOLD.flip) / 1000, times: [0, 0.1, 0.85, 1] } }}
+      >
+        <motion.img
+          src={art.coin}
+          alt=""
+          initial={{ rotateX: 0 }}
+          animate={reduced ? {} : { rotateX: [0, 900, event.heads ? 1080 : 1260], transition: { duration: 0.6, ease: 'easeOut' } }}
+        />
+        <span>{event.heads ? 'Heads: kept' : 'Tails: gone'}</span>
+      </motion.div>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { areAdjacent, key } from '@dcv/engine'
-import type { Action, PatternCell, PlayerView, ShopCard } from '@dcv/engine'
+import type { Action, DragonType, PatternCell, PlayerView, ShopCard } from '@dcv/engine'
 import { DRAGON_THEME } from '../theme.js'
+import { BUDDY_TOKEN, FANCY_TEXT, FOUNTAIN } from './modes.js'
 
 function isTriangle(pattern: readonly PatternCell[]): boolean {
   const [a, b, c] = pattern.map((cell) => cell.offset)
@@ -11,6 +12,8 @@ function isTriangle(pattern: readonly PatternCell[]): boolean {
 export function cardName(card: ShopCard): string {
   const types = card.pattern.map((cell) => cell.type)
   const unique = [...new Set(types)]
+
+  if (card.pattern.length === 4) return `${FOUNTAIN.card}: four ${DRAGON_THEME[types[0]].label} in a line`
 
   if (unique.length === 1) {
     const shape = isTriangle(card.pattern) ? 'triangle' : 'line'
@@ -23,6 +26,12 @@ export function cardName(card: ShopCard): string {
   if (!odd) throw new Error(`mixed card ${card.id} has no odd type`)
 
   return `Two ${DRAGON_THEME[repeated].label} and one ${DRAGON_THEME[odd].label}`
+}
+
+/** A token by its engine id, as the screen names it. */
+function tokenName(id: string): string {
+  if (id === 'buddy') return BUDDY_TOKEN.label
+  return id.split('+').map((type) => DRAGON_THEME[type as DragonType].label).join('/')
 }
 
 export function describeAction(action: Action): string {
@@ -55,6 +64,25 @@ export function describeAction(action: Action): string {
       return 'Scored a card'
     case 'endTurn':
       return 'End turn'
+    case 'pickFancy':
+      return `Picked ${FANCY_TEXT[action.fancy].name}`
+    case 'useFancy':
+      return `Spent a coin on ${FANCY_TEXT[action.fancy].name}`
+    case 'drawCard':
+      return action.from === 'deck' ? 'Drew from the deck' : 'Drew a face-up card'
+    case 'preciousPick':
+      return `Took ${tokenName(action.token)} out of the bag`
+    case 'flairMove':
+      return `Move ${key(action.from)} to ${key(action.to)}`
+    case 'taylorPick':
+    case 'fountainKeep':
+      return `Keep token ${action.index + 1}`
+    case 'claimFountain':
+      return `Claimed a ${FOUNTAIN.card.toLowerCase()}`
+    case 'moveFountain':
+      return `Moved the ${FOUNTAIN.name.toLowerCase()} to ${key(action.to)}`
+    case 'buyTurn':
+      return 'Paid a coin for another turn'
   }
 }
 
@@ -64,12 +92,18 @@ export function promptFor(view: PlayerView): string {
   if (!pending) {
     if (view.phase === 'final-score') return 'Last chance to score'
     if (view.phase === 'ended') return 'Game over'
+    if (view.solo && !view.solo.earned && !view.endTriggered) {
+      return view.you.coins > 0 ? 'Score a card, or pay a coin to go on' : 'Score a card, or the game ends here'
+    }
     return 'Score what you can, then end your turn'
   }
 
+  // a token put aside for a Taylor: there is one more to place after this
+  const waiting = view.pending.filter((below) => below !== pending && below.kind === 'place').length > 0
+
   switch (pending.kind) {
     case 'place':
-      return 'Choose where to place the token'
+      return waiting ? 'Place this one first, then the other' : 'Choose where to place the token'
     case 'mayFireUp':
       return 'Fire up this token?'
     case 'crystalPick':
@@ -84,5 +118,23 @@ export function promptFor(view: PlayerView): string {
       return 'Use a neighbouring ability'
     case 'coinDiscard':
       return 'Choose the cards to keep'
+    case 'pickFancy':
+      return 'Choose a fancy'
+    case 'drawCard':
+      if (pending.reason === 'starburst') return `${FANCY_TEXT.starburst.name}: choose a card to draw`
+      if (pending.reason === 'starburstAgain') return 'It scored! Choose another card'
+      return pending.left > 1 ? `Choose a card to draw (${pending.left} left)` : 'Choose a card to draw'
+    case 'finishTurn':
+      return 'End turn'
+    case 'preciousPick':
+      return 'Take any token out of the bag'
+    case 'flair':
+      return 'Move any token to any space'
+    case 'taylorPick':
+      return waiting ? 'Choose one to place first' : 'Choose a token to place'
+    case 'moveFountain':
+      return `Move the ${FOUNTAIN.name.toLowerCase()} to another space`
+    case 'fountainKeep':
+      return 'Keep one for your next turn'
   }
 }

@@ -1,7 +1,9 @@
 import type { Difficulty } from '@dcv/ai'
+import type { GameMode } from '@dcv/engine'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import '@fontsource/cinzel/latin-900.css'
+import { MODES } from '../game/modes.js'
 import { loadTableOptions, saveTableOptions, tableOptionsOf } from '../game/settings.js'
 import type { GameOptions, TableOptions } from '../game/settings.js'
 import { COMETS_LEAVE_MS, CardSparks, FireRing } from './FireFx.js'
@@ -16,9 +18,15 @@ import { SettingsDialog } from './SettingsDialog.js'
 import { playSound } from '../sound/audio.js'
 import { STEPS } from '../sound/samples.js'
 
+/** The modes played against the machine, in the order their cards are dealt. */
+export const COMPUTER_MODES = ['standard', 'fancy', 'fountain', 'fancy-fountain'] as const satisfies readonly GameMode[]
+export type ComputerMode = (typeof COMPUTER_MODES)[number]
+
 export type Start =
   /** `opponent`: who sits at the top, when it is someone — Professor Maple, for the warm-up after the tutorial. */
-  | { kind: 'computer'; level: Difficulty; options: GameOptions; opponent?: string }
+  | { kind: 'computer'; level: Difficulty; options: GameOptions; opponent?: string; mode?: ComputerMode }
+  /** Alone at the table: no opponent, so no difficulty. */
+  | { kind: 'solo'; options: GameOptions }
   | { kind: 'create'; options: TableOptions }
   | { kind: 'join'; pin: string }
   | { kind: 'tutorial' }
@@ -37,7 +45,7 @@ export const LEVEL_LABEL: Record<Difficulty, string> = {
 
 export { PIN_LENGTH } from './pin.js'
 
-type Step = 'front' | 'mode' | 'computer' | 'friend' | 'join'
+type Step = 'front' | 'mode' | 'variant' | 'computer' | 'friend' | 'join'
 
 /** A game given up before it began (Back out of its lobby): the menu opens on Vs. Player's window, on its card. */
 export type Resume = 'create' | 'join'
@@ -89,11 +97,11 @@ const CARDS_OUT_MS = 300
 const CLOSE_MS = 450
 
 /** The windows that are cards dealt over the darkened painting; the rest are forms in a window. */
-type CardStep = 'mode' | 'computer' | 'friend'
-const isCardStep = (step: Step): step is CardStep => step === 'mode' || step === 'computer' || step === 'friend'
+type CardStep = 'mode' | 'variant' | 'computer' | 'friend'
+const isCardStep = (step: Step): step is CardStep => step === 'mode' || step === 'variant' || step === 'computer' || step === 'friend'
 
 /** How deep each window of cards is: the first is 0, each one opened from it one more. */
-const DEPTH: Record<CardStep, number> = { mode: 0, computer: 1, friend: 1 }
+const DEPTH: Record<CardStep, number> = { mode: 0, variant: 1, computer: 2, friend: 1 }
 
 /** The window whose card starts the game (a difficulty): picked, it is silent, the game taking over at once. */
 const LAST: CardStep = 'computer'
@@ -110,6 +118,19 @@ const CARD = {
 const ROBOT: Record<Difficulty, { frame: Art; arena: Art; dragon: Art }> = Object.fromEntries(
   LEVELS.map((entry) => [entry.value, { frame: CARD.frame, arena: CARD.computer.arena, dragon: frontArt(`choice-robot-${entry.value}`) }]),
 ) as Record<Difficulty, { frame: Art; arena: Art; dragon: Art }>
+/**
+ * The modes' cards, until each has a painting of its own: the machine's
+ * dragons again, with the mode's name on the plate. To give one its art, put
+ * its picture here: `painted` as the others are, or `whole`, one picture for
+ * the lot (see `Choice`).
+ */
+const MODE_ART: Record<GameMode, { painted?: { frame: Art; arena: Art; dragon: Art }; whole?: Art }> = {
+  standard: { painted: CARD.computer },
+  fancy: { painted: ROBOT.medium },
+  fountain: { painted: ROBOT.easy },
+  'fancy-fountain': { painted: ROBOT.hard },
+  solo: { painted: ROBOT.hard },
+}
 /** Vs. Player (two dragons arm wrestling), Create and Join, painted whole. */
 const WHOLE = { player: frontArt('choice-card-player'), create: frontArt('choice-card-create'), join: frontArt('choice-card-join') }
 
@@ -297,7 +318,7 @@ function Carousel({ cards, start, leaving, depth }: { cards: Choice[]; start?: n
 /**
  * The front door, over the living painting: the logo, and under it the
  * tutorial, Play and the settings. Play asks the rest one question per window:
- * who you are playing, then the detail of that — how hard the machine is, or
+ * who you are playing, then the detail of that — which game and how hard the machine is, or
  * whether you are opening a game or joining one by PIN. Every window has a way
  * back.
  *
@@ -316,6 +337,8 @@ export function ModeSetup({
   const [step, setStep] = useState<Step>(resume ? 'friend' : 'front')
   // the card last picked in each window: Back comes into it with that card in front
   const [picked, setPicked] = useState<Partial<Record<CardStep, string>>>(() => (resume ? { mode: 'player', friend: resume } : {}))
+  // the mode picked on the way to the difficulty, which is what starts the game
+  const [variant, setVariant] = useState<ComputerMode>('standard')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const loaded = useLoaded()
   const still = useReducedMotion()
@@ -385,7 +408,7 @@ export function ModeSetup({
           effect: '',
           art: 'computer',
           painted: CARD.computer,
-          pick: () => go('computer'),
+          pick: () => go('variant'),
         },
         {
           key: 'player',
@@ -396,19 +419,43 @@ export function ModeSetup({
           disabled: !online,
           pick: () => go('friend'),
         },
+        {
+          key: 'solo',
+          name: MODES.solo.name,
+          effect: MODES.solo.effect,
+          art: 'solo',
+          ...MODE_ART.solo,
+          // nobody to choose: the game is next
+          pick: () => onStart({ kind: 'solo', options }),
+        },
       ],
+    },
+    variant: {
+      title: 'Vs. Computer',
+      back: 'mode',
+      cards: COMPUTER_MODES.map((mode) => ({
+        key: mode,
+        name: MODES[mode].name,
+        effect: MODES[mode].effect,
+        art: mode,
+        ...MODE_ART[mode],
+        pick: () => {
+          setVariant(mode)
+          go('computer')
+        },
+      })),
     },
     computer: {
       title: 'Choose a difficulty',
       note: 'Fixed for the whole game.',
-      back: 'mode',
+      back: 'variant',
       cards: LEVELS.map((entry) => ({
         key: entry.value,
         name: entry.label,
         effect: entry.blurb,
         art: entry.value,
         painted: ROBOT[entry.value],
-        pick: () => onStart({ kind: 'computer', level: entry.value, options }),
+        pick: () => onStart({ kind: 'computer', level: entry.value, options, mode: variant }),
       })),
     },
     friend: {

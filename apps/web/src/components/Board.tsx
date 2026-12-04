@@ -1,8 +1,10 @@
 import { BOARD, MAX_STACK, hexEq, key } from '@dcv/engine'
 import type { Board as BoardState, Hex, Seat, Token } from '@dcv/engine'
 import { useArt } from '../art/ArtContext.js'
+import { FOUNTAIN } from '../game/modes.js'
 import { BOARD_OUTLINE, BOARD_VIEWBOX, HEX_SIZE, hexCenter, hexPoints } from '../geometry.js'
 import type { PresentationEvent } from '../game/presentation.js'
+import { FountainGlyph } from './FountainGlyph.js'
 import { HexCell, STONE_SCALE, TOKEN_RADIUS, type Highlight } from './HexCell.js'
 import { BoardMoment, Landing, arrivals, useLanding } from './Moments.js'
 import { DEF } from './SvgDefs.js'
@@ -47,6 +49,25 @@ function Preview({ hex, token, height }: { hex: Hex; token: Token; height: numbe
   )
 }
 
+/**
+ * The fountain on its space. Drawn over the stone and under the rings, and it
+ * takes no taps: the space below it does, and says what stands there.
+ * `chosen`: for this space, and not confirmed yet. It is shown as it would
+ * stand, alone, and not hovering as a token does: it does not go on top of a
+ * stack, it takes its place — what was there is in the corner, opened up.
+ * `landing`: just put down, it drops the last of the way.
+ */
+function FountainPiece({ at, chosen = false, landing = false }: { at: Hex; chosen?: boolean; landing?: boolean }) {
+  const center = hexCenter(at)
+  return (
+    <g className="fountain-piece" data-preview={chosen || undefined} data-landing={landing || undefined} transform={`translate(${center.x} ${center.y})`} aria-hidden="true">
+      <g className="fountain-drop-in">
+        <FountainGlyph />
+      </g>
+    </g>
+  )
+}
+
 export function Board({
   board,
   ids = {},
@@ -56,7 +77,13 @@ export function Board({
   preview,
   viewer,
   onSelectHex,
+  fountain = null,
+  fountainPreview = null,
 }: {
+  /** The space the fountain stands on; none while it is in someone's hands. `landing`: it is being put down there now. */
+  fountain?: { at: Hex; landing?: boolean } | null
+  /** The space chosen for it, not confirmed yet. */
+  fountainPreview?: Hex | null
   board: BoardState
   /** Token identities per space, bottom to top, from the presentation queue. */
   ids?: Record<string, string[]>
@@ -111,9 +138,13 @@ export function Board({
           topId={ids[key(hex)]?.at(-1)}
           arrival={arriving[key(hex)]}
           highlight={highlights[key(hex)]}
+          covered={fountainPreview !== null && hexEq(fountainPreview, hex)}
+          occupant={fountain && hexEq(fountain.at, hex) ? FOUNTAIN.name.toLowerCase() : undefined}
           onSelect={onSelectHex}
         />
       ))}
+      {fountain ? <FountainPiece key={key(fountain.at)} at={fountain.at} landing={fountain.landing} /> : null}
+      {fountainPreview ? <FountainPiece at={fountainPreview} chosen /> : null}
       {/*
         Drawn after every cell, so nothing can paint over it. Rings and badges
         rendered inside their own cell lose whatever a later neighbour covers,
@@ -158,11 +189,11 @@ export function Board({
           )
         })}
         {landing ? <Landing key={landing.seq} at={landing.at} mine={landing.mine} /> : null}
-        <BoardMoment event={event} />
+        <BoardMoment event={event} viewer={viewer} />
         {BOARD.map((hex) => {
           const stack = board[key(hex)] ?? []
           // one token buries nothing, so there is no count worth showing
-          if (stack.length < 2) return null
+          if (stack.length < 2 || (fountainPreview && hexEq(fountainPreview, hex))) return null
           const center = hexCenter(hex)
           return (
             <g

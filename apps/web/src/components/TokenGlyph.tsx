@@ -1,8 +1,10 @@
 import type { DragonType, Token } from '@dcv/engine'
+import { BUDDY_TOKEN } from '../game/modes.js'
 import { DRAGON_THEME } from '../theme.js'
 import { DEF } from './SvgDefs.js'
 
 export function tokenLabel(token: Token): string {
+  if (token.kind === 'buddy') return BUDDY_TOKEN.label
   return token.kind === 'single'
     ? DRAGON_THEME[token.type].label
     : `${DRAGON_THEME[token.types[0]].label}/${DRAGON_THEME[token.types[1]].label}`
@@ -11,6 +13,10 @@ export function tokenLabel(token: Token): string {
 /** How thick a token is, as a share of its radius. */
 export const THICKNESS = 0.14
 
+/** Buddy's mark, until it has one of its own: a star, white as the others. */
+const BUDDY_MARK = 'M0 -0.95 L0.27 -0.33 L0.95 -0.28 L0.43 0.17 L0.6 0.85 L0 0.48 L-0.6 0.85 L-0.43 0.17 L-0.95 -0.28 L-0.27 -0.33 Z'
+
+/** None for Buddy, which is every type and no type. */
 function typesOf(token: Token): DragonType[] {
   return token.kind === 'single' ? [token.type] : [...token.types]
 }
@@ -43,6 +49,7 @@ function Disc({
   className?: string
 }) {
   const types = typesOf(token)
+  if (types.length === 0) return <circle className={className} cy={cy} r={radius} fill={BUDDY_TOKEN[pick]} />
   if (types.length === 1) {
     return <circle className={className} cy={cy} r={radius} fill={DRAGON_THEME[types[0]][pick]} />
   }
@@ -78,7 +85,12 @@ function Face({ token, radius }: { token: Token; radius: number }) {
       <circle r={radius * 0.8} fill={`url(#${DEF.bevel})`} />
       <circle r={radius * 0.8} fill="none" stroke="rgb(0 0 0 / 0.22)" strokeWidth={radius * 0.05} />
       <circle r={radius - radius * 0.03} fill="none" stroke="rgb(0 0 0 / 0.4)" strokeWidth={radius * 0.06} />
-      {types.length === 1 ? (
+      {types.length === 0 ? (
+        <g transform={`scale(${radius * 0.6})`} className="token-icon">
+          <path d={BUDDY_MARK} transform="translate(0 0.07)" fill="rgb(0 0 0 / 0.3)" />
+          <path d={BUDDY_MARK} fill="#fff" />
+        </g>
+      ) : types.length === 1 ? (
         <Icon type={types[0]} size={radius * 0.6} />
       ) : (
         <>

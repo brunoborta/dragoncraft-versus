@@ -1,8 +1,9 @@
-import { DRAGON_TYPES } from '@dcv/engine'
-import type { DragonType } from '@dcv/engine'
-import { useState } from 'react'
+import { BUDDY, DRAGON_TYPES, FANCIES } from '@dcv/engine'
+import type { DragonType, Fancy } from '@dcv/engine'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Outcome } from '../game/debug.js'
+import type { FancyPair, Outcome } from '../game/debug.js'
+import { BUDDY_TOKEN, FANCY_TEXT } from '../game/modes.js'
 import type { FuseLight } from '../game/useDebugFuse.js'
 import { DRAGON_THEME } from '../theme.js'
 import { TokenGlyph } from './TokenGlyph.js'
@@ -12,7 +13,8 @@ import { TokenGlyph } from './TokenGlyph.js'
  * floats at the side like the tutorial's, and folds away to a tab. Tricks to
  * reach what is slow to reach by playing: a token of your choice in hand, the
  * turn's fuse (online only, otherwise), the machine held still, a coin, a
- * card to score, the final round, the ending.
+ * card to score, the final round, the ending — and, in a game with fancies,
+ * which two they are.
  */
 export function GameDebug({
   where,
@@ -30,12 +32,29 @@ export function GameDebug({
   onFinalRound,
   onOutcome,
   onLastTokens,
+  fancies,
+  nextScores,
+  onNextScores,
 }: {
+  /** The next card of the deck is one the board completes. */
+  nextScores: boolean
+  onNextScores: () => void
+  /** Only in a game with fancies. */
+  fancies?: {
+    /** The ones in play, or picked so far, in order. */
+    picked: readonly Fancy[]
+    /** Not in the middle of drawing cards or of a fancy's own choice. */
+    canSet: boolean
+    onSet: (pair: FancyPair) => void
+    /** The pair is kept: new games open with it, and nothing is drafted. */
+    kept: boolean
+    onForget: () => void
+  }
   /** A line on where the game is: whose turn, what it waits on. */
   where: string
   /** A token is in hand, so it may be swapped. */
   canHold: boolean
-  onHeld: (type: DragonType) => void
+  onHeld: (type: DragonType | 'buddy') => void
   onFuse: (how: FuseLight) => void
   fuseLit: boolean
   onFuseOut: () => void
@@ -71,6 +90,8 @@ export function GameDebug({
       </div>
       <p className="tutorial-debug-where">{where}</p>
 
+      {fancies ? <FancyPicker {...fancies} /> : null}
+
       <Section title="You">
         <div className="game-debug-tokens">
           {DRAGON_TYPES.map((type) => (
@@ -87,12 +108,22 @@ export function GameDebug({
               </svg>
             </button>
           ))}
+          {fancies?.picked.includes('buddy') ? (
+            <button type="button" disabled={!canHold} title={BUDDY_TOKEN.label} aria-label={`Hold ${BUDDY_TOKEN.label}`} onClick={() => onHeld('buddy')}>
+              <svg viewBox="-12 -13 24 24" aria-hidden="true">
+                <TokenGlyph token={BUDDY} radius={10} shadow={false} />
+              </svg>
+            </button>
+          ) : null}
         </div>
         <button type="button" onClick={onCoin}>
           +1 coin
         </button>
         <button type="button" disabled={!canScorable} onClick={onScorable}>
           A card to score
+        </button>
+        <button type="button" data-current={nextScores || undefined} onClick={onNextScores}>
+          {nextScores ? 'The next card scores ✓' : 'Make the next card score'}
         </button>
       </Section>
 
@@ -140,6 +171,53 @@ export function GameDebug({
         </button>
       </Section>
     </aside>
+  )
+}
+
+/**
+ * The two fancies in play. Always two: a tap on another takes the place of the
+ * one chosen longer ago, at once, in the game going on. Before the draft is
+ * over the first tap only marks one, and the second makes the pair and starts.
+ */
+function FancyPicker({ picked, canSet, onSet, kept, onForget }: NonNullable<Parameters<typeof GameDebug>[0]['fancies']>) {
+  // oldest first, which is the order they are replaced in: not the order they are in play
+  const [chosen, setChosen] = useState<readonly Fancy[]>(picked)
+  const inPlay = picked.join(' ')
+  useEffect(() => {
+    setChosen((now) => (now.length === picked.length && picked.every((fancy) => now.includes(fancy)) ? now : picked))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what they are, not by the array
+  }, [inPlay])
+
+  function choose(fancy: Fancy): void {
+    if (chosen.includes(fancy)) return
+    const next = [...chosen, fancy].slice(-2)
+    setChosen(next)
+    if (next.length < 2) return
+    const [first, second] = next
+    // the one that stays keeps its place on the table
+    onSet(picked[1] === first ? [second, first] : [first, second])
+  }
+
+  return (
+    <Section title="Fancies">
+      <span className="game-debug-fancies">
+        {FANCIES.map((fancy) => (
+          <button
+            key={fancy}
+            type="button"
+            disabled={!canSet}
+            aria-pressed={chosen.includes(fancy)}
+            data-current={chosen.includes(fancy) || undefined}
+            onClick={() => choose(fancy)}
+          >
+            {FANCY_TEXT[fancy].name}
+          </button>
+        ))}
+      </span>
+      <button type="button" disabled={!kept} onClick={onForget}>
+        {kept ? 'New games use these: draft again' : 'New games are drafted'}
+      </button>
+    </Section>
   )
 }
 

@@ -1,6 +1,6 @@
-import { bankedReputation, hexEq, key, parseKey, winnerOfView, wouldComplete } from '@dcv/engine'
-import type { Action, DragonType, Hex, PlayerView } from '@dcv/engine'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { bankedReputation, blockedHex, hexEq, key, parseKey, tokenId, winnerOfView, wouldComplete } from '@dcv/engine'
+import type { Action, DragonType, Fancy, Hex, PlayerView, ShopCard } from '@dcv/engine'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { boardTargets, resolveTap } from '../game/selection.js'
 import type { Table } from '../game/table.js'
@@ -8,7 +8,7 @@ import { ANIMATIONS_OFF, useReducedMotion } from '../motion.js'
 import { DEFAULT_TABLE_OPTIONS } from '../game/settings.js'
 import type { GameOptions, TableOptions } from '../game/settings.js'
 import { usePresentation } from '../game/usePresentation.js'
-import { FLIGHT, HOLD } from '../game/presentation.js'
+import { FLIGHT, HOLD, asideFromView } from '../game/presentation.js'
 import { Ambience } from './Ambience.js'
 import { Bag, BagDialog, DeckCount } from './Bag.js'
 import { Board } from './Board.js'
@@ -23,6 +23,9 @@ import {
   CoinMoment,
   CrystalKeepMoment,
   DrawFlight,
+  FlipMoment,
+  FountainFlight,
+  DeckFlight,
   PlaceFlight,
   ScoreMoment,
   UndoMoment,
@@ -34,7 +37,13 @@ import { TokenBlaze, useBlaze, useLastFire, useSmoulder } from './TokenBlaze.js'
 import { TurnFuse } from './TurnFuse.js'
 import { HeldSlot } from './HeldToken.js'
 import { PlayerBar } from './PlayerBar.js'
-import { OpponentThinking, Prompt } from './Prompt.js'
+import { FancyZoom } from './FancyCard.js'
+import type { Portrayed } from './FancyCard.js'
+import { FancyDraft } from './FancyDraft.js'
+import { FancyDialog, FountainDialog } from './ModeDialogs.js'
+import { FancyMedals, FountainDrawer, FountainMedal, OracleCards, SoloPlate } from './TableCards.js'
+import { CardPicker, TokenPicker } from './Pickers.js'
+import { OpponentThinking, Prompt, SpendPrompt, StarburstPrompt } from './Prompt.js'
 import { HelpDialog } from './HelpDialog.js'
 import { SettingsDialog } from './SettingsDialog.js'
 import { StackPeek } from './StackPeek.js'
@@ -118,6 +127,26 @@ export function GameScreen({
   // the cards marked to stay in hand after a coin: the rest, always two, go back under the deck
   const [keeping, setKeeping] = useState<string[]>(() => reopen?.keep ?? [])
 
+  // the modes': the fancy or the fountain card being read, and the coin being spent on one thing or another
+  const [reading, setReading] = useState<Fancy | ShopCard | null>(null)
+  const [spending, setSpending] = useState(false)
+  // the fountain cards, slid in over your side of the table
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  /*
+   * The fancies are picked before anything else: over the whole screen, which
+   * waits behind it — except for the machine, whose pick may be the one waited
+   * for. Then the two stay up until the player has read them.
+   */
+  const drafting = view.pending[view.pending.length - 1]?.kind === 'pickFancy'
+  const [draftRead, setDraftRead] = useState(!drafting)
+  useEffect(() => {
+    if (drafting) setDraftRead(false)
+  }, [drafting])
+  // started, the two go from the cards they were read on to their place over the coins, and the game waits for them
+  const [zooming, setZooming] = useState<readonly Portrayed[] | null>(null)
+  const introducing = drafting || !draftRead
+  const draftOpen = introducing || zooming !== null
+
   const ended = view.phase === 'ended'
   // a new turn starts with every stack shut: what was looked at belonged to the last one —
   // but not as the screen opens, where a stack may be opened on purpose (`reopen`)
@@ -126,6 +155,7 @@ export function GameScreen({
     if (view.current === turnSeen.current) return
     turnSeen.current = view.current
     setInspecting(null)
+    setSpending(false)
   }, [view.current])
 
   /*
@@ -146,9 +176,9 @@ export function GameScreen({
    * playing waits, all of it resuming when the menu closes. Online nobody can
    * stop the other player, so the game goes on under the cover.
    */
-  const menuOpen = settingsOpen || helpOpen || logOpen || bagOpen
+  const menuOpen = settingsOpen || helpOpen || logOpen || bagOpen || reading !== null
   const canFreeze = table.setScreenBusy !== undefined
-  const menuOver = paused || (menuOpen && canFreeze)
+  const menuOver = paused || draftOpen || (menuOpen && canFreeze)
   const presentation = usePresentation(view, {
     gate: (event) => menuOver || (event.seat === view.current && bannerPending.current) || endHolds.current(event.seq),
     wake: wake,
@@ -189,13 +219,15 @@ export function GameScreen({
    * position being left, so nothing is offered on it — whoever asked.
    */
   const undoer = presentation.remaining.find((queued) => queued.undo)?.seat ?? null
+  // a Starburst is being told: what it drew is not in your hand yet, nor its score on your plate
+  const revealing = presentation.remaining.some((queued) => queued.kind === 'reveal')
   const catchingUp =
-    !ANIMATIONS_OFF && (theirsLanding || yourDrawLanding || turnBanner.pending || endBanner.pending || undoer !== null)
+    !ANIMATIONS_OFF && (theirsLanding || yourDrawLanding || revealing || turnBanner.pending || endBanner.pending || undoer !== null)
   const actions = catchingUp ? [] : table.actions
   const myTurn = actions.length > 0
 
   // the machine waits for the screen: it never moves under a banner, a landing move, a takeback or a menu
-  const busy = menuOpen || (!ANIMATIONS_OFF && (presentation.playing || turnBanner.pending || endBanner.pending))
+  const busy = drafting ? settingsOpen : draftOpen || menuOpen || (!ANIMATIONS_OFF && (presentation.playing || turnBanner.pending || endBanner.pending))
   useEffect(() => table.setScreenBusy?.(busy), [busy, table.setScreenBusy])
 
   const targets = boardTargets(actions, selected)
@@ -238,8 +270,12 @@ export function GameScreen({
     (queued): queued is Extract<typeof queued, { kind: 'crystalUnkeep' }> => queued.kind === 'crystalUnkeep' && queued.seat === view.seat,
   )
   const unkeepEvent = unkeep && unkeep === presentation.event ? unkeep : null
-  const crystalTokens =
-    pending?.kind === 'crystalPick' && view.current === view.seat ? pending.tokens : (keepEvent?.tokens ?? null)
+  const choice =
+    pending?.kind === 'crystalPick' || pending?.kind === 'taylorPick' || pending?.kind === 'fountainKeep' ? pending : null
+  const crystalTokens = choice && view.current === view.seat ? choice.tokens : (keepEvent?.tokens ?? null)
+  // in the fountain's stack, two tokens alike are one choice: either slot makes it
+  const twins =
+    choice?.kind === 'fountainKeep' ? choice.tokens.map((token) => choice.tokens.findIndex((other) => tokenId(other) === tokenId(token))) : undefined
   const crystalArrival = (index: number): number => {
     if (keepEvent) return -1
     if (unkeep) return unkeepEvent ? HOLD.crystalKeep : -1
@@ -335,13 +371,66 @@ export function GameScreen({
    * home at the end of the draw's flight, so while that flight is on it waits.
    */
   const held = presentation.held
-  const yourHeld = held?.seat === view.seat ? held.token : null
-  const theirHeld = held?.seat === opponentSeat ? held.token : null
+  // a token kept from under the fountain waits on its owner's cushion for their next turn
+  // — and stays there while the turns before it are still playing, though the view has it in hand already
+  const keptBy = (seat: 0 | 1) => {
+    if (!view.fountain) return null
+    const opening = presentation.remaining.find((queued) => queued.seat === seat && queued.entry.action.type === 'playKept')
+    return opening?.entry.action.type === 'playKept' ? opening.entry.action.token : view.fountain.kept[seat]
+  }
+  const yourHeld = held?.seat === view.seat ? held.token : keptBy(view.seat)
+  const theirHeld = held?.seat === opponentSeat ? held.token : keptBy(opponentSeat)
+  /*
+   * Where the fountain is, on screen. Like a token it is picked up before it is
+   * put down: a card claimed, it leaves its space for the cushion of whoever
+   * claimed it, hovers over the space they choose, and lands there. The view
+   * has it on its old space until then, so which it is comes from what is open
+   * and what is still to play.
+   */
+  const claimShowing = presentation.remaining.some((queued) => queued.entry.action.type === 'claimFountain')
+  const fountainQueued = presentation.remaining.find((queued) => queued.kind === 'fountain')
+  const fountainShown = useRef<{ at: Hex | null } | null>(null)
+  const fountainAt = ((): { at: Hex | null; landing?: boolean } | { inHand: 0 | 1 } | null => {
+    if (!view.fountain) return null
+    const stands = fountainShown.current ? fountainShown.current.at : view.fountain.at
+    if (fountainQueued?.kind === 'fountain') {
+      if (fountainQueued !== event) return claimShowing ? { at: stands } : { inHand: fountainQueued.seat }
+      // yours drops from the hover; theirs is on its way from their cushion
+      return fountainQueued.seat === view.seat || reduced ? { at: fountainQueued.to, landing: true } : null
+    }
+    // a card's own moment first, and a move being taken back stays until its arrow has turned
+    if (pending?.kind === 'moveFountain') return claimShowing || undoer !== null ? { at: stands } : { inHand: view.current }
+    return { at: view.fountain.at }
+  })()
+  const fountainHolder = fountainAt && 'inHand' in fountainAt ? fountainAt.inHand : null
+  const fountainSpace = fountainAt && 'at' in fountainAt && fountainAt.at ? { at: fountainAt.at, landing: fountainAt.landing } : null
+  // with two players it waits beside the board, on the bar of its cards, for the first of them to be claimed
+  const fountainBeside = fountainAt !== null && 'at' in fountainAt && fountainAt.at === null
+  // picked up: where from, for its flight to the cushion, and only for as long as that takes
+  const [lifting, setLifting] = useState<{ at: Hex | null; seat: 0 | 1 } | null>(null)
+  useLayoutEffect(() => {
+    const from = fountainShown.current
+    if (fountainHolder === null || !from || reduced) {
+      setLifting(null)
+      return
+    }
+    setLifting({ at: from.at, seat: fountainHolder })
+    const timer = setTimeout(() => setLifting(null), FLIGHT)
+    return () => clearTimeout(timer)
+  }, [fountainHolder, reduced])
+  // after the one above, which wants the space it was on before this
+  const shownSpace = fountainSpace ? key(fountainSpace.at) : fountainBeside ? 'beside' : null
+  useLayoutEffect(() => {
+    if (shownSpace) fountainShown.current = { at: shownSpace === 'beside' ? null : parseKey(shownSpace) }
+  }, [shownSpace])
+
   const drawingFor = event?.kind === 'draw' && !event.crystal ? event.seat : null
   // the bag also shakes while your crystal pulls its three out of it, and while a pick taken back gives two back
   const bagDrawing = (event?.kind === 'draw' && (!event.crystal || event.seat === view.seat)) || unkeepEvent !== null
   const arrivingIn = (seat: number) => {
     if (reduced) return 0
+    // the fountain, on its way up from the board
+    if (lifting?.seat === seat) return FLIGHT
     if (drawingFor === seat) return seat === view.seat ? HOLD.draw : HOLD.drawTheirs
     // the kept token is still sliding from the arch: the cushion waits for it
     if (keepEvent && seat === view.seat) return HOLD.crystalKeep
@@ -370,7 +459,7 @@ export function GameScreen({
   const completing =
     options.cardGlow && preview
       ? new Set(
-          view.you.hand.filter((card) => wouldComplete(view.board, card, preview.hex, preview.token)).map((card) => card.id),
+          view.you.hand.filter((card) => wouldComplete(view.board, card, preview.hex, preview.token, blockedHex(view))).map((card) => card.id),
         )
       : new Set<string>()
 
@@ -379,6 +468,9 @@ export function GameScreen({
     setSelected(null)
     setInspecting(null)
     setKeeping([])
+    setSpending(false)
+    setReading(null)
+    setDrawerOpen(false)
     table.perform(action)
   }
 
@@ -417,6 +509,7 @@ export function GameScreen({
       return
     }
 
+    setSpending(false)
     setSelected(outcome.select)
     if (outcome.select) onUi?.({ kind: 'select', hex: key(outcome.select) })
     // a space chosen (or a token picked up), not yet played: the play itself is heard as it lands
@@ -432,6 +525,7 @@ export function GameScreen({
   }
 
   function undo(): void {
+    setSpending(false)
     setSelected(null)
     setInspecting(null)
     // one play at a time, and never across a draw or into the other turn
@@ -447,6 +541,9 @@ export function GameScreen({
     setBagOpen(false)
     setSettingsOpen(false)
     setViewingBoard(false)
+    setReading(null)
+    setSpending(false)
+    setDrawerOpen(false)
     next()
   }
 
@@ -468,11 +565,12 @@ export function GameScreen({
     }
     if (!myTurn) {
       // the real turn may be yours already; this says what the screen is showing
-      const theirCoin = view.current !== view.seat && pending?.kind === 'coinDiscard'
+      const theirCoin = view.current !== view.seat && (pending?.kind === 'coinDiscard' || pending?.kind === 'drawCard')
       // their crystal: the pick is theirs, and the panel says a token is being chosen
-      const theirCrystal = view.current !== view.seat && pending?.kind === 'crystalPick'
+      const theirCrystal = view.current !== view.seat && (choice !== null || pending?.kind === 'preciousPick')
       // a takeback says so until it has played; then the panel is the play before it
       if (undoer !== null) return <OpponentThinking mode="undoing" side={undoer === view.seat ? 'you' : 'opponent'} />
+      if (revealing) return <StarburstPrompt event={event ?? presentation.remaining[0] ?? null} mine={presentation.remaining.some((queued) => queued.kind === 'reveal' && queued.seat === view.seat)} />
       const mode = theirsLanding
         ? 'playing'
         : catchingUp && view.current === view.seat
@@ -484,10 +582,38 @@ export function GameScreen({
               : 'thinking'
       return <OpponentThinking mode={mode} name={opponentName} />
     }
+    if (spending && purchases.length > 0) return <SpendPrompt actions={purchases} onAct={handleAct} onCancel={() => setSpending(false)} />
     return <Prompt view={view} actions={barActions} onAct={handleAct} />
   }
 
-  const spendCoin = actions.find((action) => action.type === 'spendCoin')
+  // drawn, and put aside for a Taylor: it comes back to the cushion once that is done with
+  const aside = asideFromView(view)
+  // a Starburst's cards, in hand by the rules and still on their way to it
+  const onTheWay = new Set(
+    presentation.remaining.flatMap((queued) => (queued.kind === 'reveal' && queued.outcome !== 'scores' && queued.card ? [queued.card.id] : [])),
+  )
+
+  // and the one it shows now, in the fan while it does; scored, it keeps its place until its flight has left from it
+  const told = presentation.remaining[0]
+  let guest: { card: ShopCard; scores: boolean; leaving: boolean } | null = null
+  if (told?.seat === view.seat) {
+    if (told.kind === 'reveal' && told === event && told.card) guest = { card: told.card, scores: told.outcome === 'scores', leaving: false }
+    if (told.kind === 'score' && told.revealed && told.card) guest = { card: told.card, scores: true, leaving: true }
+  }
+  // the fancy being used: its coin is on the way, or its cards are
+  const used = event?.entry.action.type === 'useFancy' ? event.entry.action.fancy : revealing ? 'starburst' : null
+
+  // what the turn's coin can buy: two cards, and in a game with active fancies one of those
+  const purchases = actions.filter((action) => action.type === 'spendCoin' || action.type === 'useFancy')
+  const choosesPurchase = purchases.some((action) => action.type === 'useFancy')
+
+  const fountainCards = {
+    actions,
+    onAct: handleAct,
+    onOpen: (card: ShopCard) => setReading(card),
+    glow: options.cardGlow,
+    preview,
+  }
 
   return (
     // a tap anywhere plays whatever is left of the queue at once: nothing waits on an animation
@@ -501,6 +627,10 @@ export function GameScreen({
         if (turnBanner.banner) turnBanner.dismiss()
         if (endBanner.banner) endBanner.dismiss()
       }}
+      // the drawer is put away by a tap anywhere else, which does what it would have done
+      onPointerUpCapture={(event) => {
+        if (drawerOpen && !(event.target as Element).closest('.fountain-drawer, .fountain-medal')) setDrawerOpen(false)
+      }}
       // a tap beside the board, where nothing answers it, lets go of a picked-up token or a chosen space
       onClick={(event) => {
         if (selected && !(event.target as Element).closest(ANSWERS_A_TAP)) setSelected(null)
@@ -512,7 +642,7 @@ export function GameScreen({
       {/* the final turn, said once it is on screen: the banner itself is decorative */}
       <p className="sr-only" aria-live="polite">
         {endBanner.revealed && view.endTriggered && view.phase !== 'ended'
-          ? `Final round: the ${endCause(view)} is empty`
+          ? `${view.solo ? 'Last turn' : 'Final round'}: the ${endCause(view)} is empty`
           : ''}
       </p>
       <Ambience />
@@ -530,6 +660,7 @@ export function GameScreen({
         onOpenHelp={() => setHelpOpen(true)}
         showReputation={options.showReputation}
         reputation={bankedReputation(view.opponent) - unlanded(opponentSeat)}
+        plate={view.solo ? <SoloPlate view={view} detail={detail} {...fountainCards} /> : undefined}
       />
       {/*
         The coins and the bag sit in the board's lower corners, which the
@@ -545,6 +676,8 @@ export function GameScreen({
           highlights={highlights}
           preview={preview}
           viewer={view.seat}
+          fountain={fountainSpace}
+          fountainPreview={pending?.kind === 'moveFountain' ? selected : null}
           onSelectHex={myTurn ? selectHex : lookAt}
         />
         {/* what the tapped stack holds, in the corner the hexagon leaves empty; keyed so a new stack deals in afresh */}
@@ -557,8 +690,26 @@ export function GameScreen({
             ghost={preview && hexEq(preview.hex, inspecting) ? preview.token : undefined}
           />
         ) : null}
+        {/* over the coins: the fancies they buy, and over them the fountain and its cards */}
+        <div className="table-medals">
+          {view.solo ? null : (
+            <FountainMedal
+              view={view}
+              actions={actions}
+              glow={options.cardGlow}
+              preview={preview}
+              standing={fountainBeside}
+              open={drawerOpen}
+              onToggle={() => {
+                playSound('card')
+                setDrawerOpen((open) => !open)
+              }}
+            />
+          )}
+          <FancyMedals view={view} actions={actions} onOpen={setReading} firing={used} away={zooming !== null} />
+        </div>
         {/* under their portrait, in the corner the hexagon leaves empty */}
-        <HeldSlot side="opponent" token={theirHeld} arriving={arrivingIn(opponentSeat)} />
+        {view.solo ? null : <HeldSlot side="opponent" token={theirHeld} fountain={fountainHolder === opponentSeat} aside={view.current === view.seat ? undefined : aside} arriving={arrivingIn(opponentSeat)} />}
         {/* online, the turn's clock: its fuse, lit for the last stretch, round the board */}
         {table.clock ? <TurnFuse clock={table.clock} area={boardArea} /> : null}
         {/* a token firing up, set alight */}
@@ -595,22 +746,28 @@ export function GameScreen({
         <div className="tray-row">
           <CoinPurse
             coins={view.you.coins}
-            canSpend={spendCoin !== undefined && !discarding}
+            canSpend={purchases.length > 0 && !discarding}
+            open={choosesPurchase ? spending : undefined}
             onSpend={() => {
-              if (spendCoin) handleAct(spendCoin)
+              if (choosesPurchase) setSpending((open) => !open)
+              else if (purchases[0]) handleAct(purchases[0])
             }}
           />
           <HeldSlot
             side="you"
             token={yourHeld}
+            aside={view.current === view.seat ? aside : undefined}
+            fountain={fountainHolder === view.seat}
             arriving={arrivingIn(view.seat)}
-            away={preview !== undefined}
+            away={preview !== undefined || (pending?.kind === 'moveFountain' && selected !== null)}
             onInfo={() => onUi?.({ kind: 'tokenInfo' })}
           />
           {/* the crystal's choice, over the cushion the kept token will land on */}
           {crystalTokens ? (
-            <CrystalArch tokens={crystalTokens} actions={actions} onAct={handleAct} arrival={crystalArrival} />
+            <CrystalArch tokens={crystalTokens} actions={actions} onAct={handleAct} arrival={crystalArrival} twins={twins} />
           ) : null}
+          {myTurn && pending?.kind === 'preciousPick' ? <TokenPicker view={view} actions={actions} onAct={handleAct} /> : null}
+          {myTurn && pending?.kind === 'drawCard' ? <CardPicker view={view} actions={actions} onAct={handleAct} /> : null}
           {/* the two things that run out and end the game: the bag, the deck under it */}
           <div className="bag-corner">
             <Bag
@@ -619,6 +776,8 @@ export function GameScreen({
               drawing={bagDrawing}
               spent={ranOut.bag}
             />
+            {/* the next two lie on the deck they come from */}
+            <OracleCards view={view} onOpen={setReading} />
             <DeckCount count={view.deckCount} spent={ranOut.deck} />
           </div>
         </div>
@@ -628,9 +787,14 @@ export function GameScreen({
           onAct={handleAct}
           completing={completing}
           highlightScoreable={options.cardGlow}
+          onTheWay={onTheWay}
+          guest={guest}
           picking={discarding && !coinLanding ? { picked: keeping, onToggle: toggleKeep } : undefined}
         />
         {decision()}
+        {view.solo ? null : (
+          <FountainDrawer view={view} actions={actions} onAct={handleAct} glow={options.cardGlow} preview={preview} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+        )}
         <PlayerBar
           reputationShown={bankedReputation(view.you) - unlanded(view.seat)}
           view={view}
@@ -642,7 +806,19 @@ export function GameScreen({
           revealsScoring={options.cardGlow}
         />
       </footer>
-      {helpOpen ? <HelpDialog onClose={() => setHelpOpen(false)} /> : null}
+      {zooming ? <FancyZoom leaving={zooming} onLanded={() => setZooming(null)} /> : null}
+      {introducing && view.fancy ? (
+        <FancyDraft view={view} actions={table.actions} onAct={handleAct} onStart={(leaving) => {
+            setDraftRead(true)
+            if (!reduced && !ANIMATIONS_OFF && leaving.length > 0) setZooming(leaving)
+          }} onLeave={() => freshStart(onRestart)} />
+      ) : null}
+      {typeof reading === 'string' ? (
+        <FancyDialog fancy={reading} view={view} actions={actions} onAct={handleAct} onClose={() => setReading(null)} />
+      ) : reading ? (
+        <FountainDialog card={reading} onClose={() => setReading(null)} />
+      ) : null}
+      {helpOpen ? <HelpDialog mode={view.mode} onClose={() => setHelpOpen(false)} /> : null}
       {settingsOpen ? (
         <SettingsDialog
           options={options}
@@ -688,7 +864,22 @@ export function GameScreen({
         <PlaceFlight key={event.seq} event={event} within={screenRef.current} />
       ) : null}
       {event?.kind === 'score' ? <ScoreMoment key={event.seq} event={event} seat={view.seat} within={screenRef.current} /> : null}
+      {event?.kind === 'reveal' ? <DeckFlight key={event.seq} event={event} seat={view.seat} within={screenRef.current} /> : null}
       {event?.kind === 'coin' ? <CoinMoment key={event.seq} event={event} seat={view.seat} within={screenRef.current} /> : null}
+      {lifting ? (
+        <FountainFlight
+          key={`lift-${lifting.at ? key(lifting.at) : 'beside'}`}
+          way="up"
+          at={lifting.at}
+          side={lifting.seat === view.seat ? 'you' : 'opponent'}
+          duration={FLIGHT}
+          within={screenRef.current}
+        />
+      ) : null}
+      {event?.kind === 'fountain' && event.seat !== view.seat ? (
+        <FountainFlight key={event.seq} way="down" at={event.to} side="opponent" duration={HOLD.fountain} within={screenRef.current} />
+      ) : null}
+      {event?.kind === 'flip' ? <FlipMoment key={event.seq} event={event} within={screenRef.current} /> : null}
       {/* a takeback: the arrow first, then the placement it takes back flying home */}
       {event?.kind === 'undo' ? (
         <UndoMoment key={event.seq} event={event} seat={view.seat} within={screenRef.current} />
@@ -701,7 +892,7 @@ export function GameScreen({
         onDismiss={turnBanner.dismiss}
         opponentTitle={opponentName ? `${opponentName.split(' ')[0]}'s Turn` : undefined}
       />
-      <EndBanner banner={endBanner.banner} onDismiss={endBanner.dismiss} />
+      <EndBanner banner={endBanner.banner} onDismiss={endBanner.dismiss} title={view.solo ? 'Last Turn!' : undefined} />
       {/* a lesson ends without a winner: Maple goes straight on, with no result to read */}
       {ended && !viewingBoard && !coaching ? (
         // a tap outside the result puts it away, the same as its X

@@ -2,7 +2,7 @@ import { key } from '@dcv/engine'
 import type { Seat } from '@dcv/engine'
 import { useEffect, useRef } from 'react'
 import { landingDelay } from '../components/Moments.js'
-import { HOLD } from '../game/presentation.js'
+import { CARD_FLIGHT, HOLD } from '../game/presentation.js'
 import type { PresentationEvent } from '../game/presentation.js'
 import { playSound } from './audio.js'
 import { STEPS } from './samples.js'
@@ -36,6 +36,12 @@ export function soundFor(event: PresentationEvent, seat: Seat): { name: SoundNam
       return { name: mine ? 'score' : 'scoreTheirs', delay: 0 }
     case 'coin':
       return { name: 'coin', delay: 0 }
+    case 'reveal':
+      return { name: 'card', delay: CARD_FLIGHT }
+    case 'flip':
+      return { name: 'coin', delay: 0 }
+    case 'fountain':
+      return { name: 'stack', delay: mine ? 220 : HOLD.fountain }
     case 'endTurn':
       return { name: 'turn', delay: 0 }
     default:
@@ -77,6 +83,6 @@ export function useTableSounds(event: PresentationEvent | null, seat: Seat): voi
     const cue = soundFor(event, seat)
     if (cue) playSound(cue.name, cue.delay, event.kind === 'score' && run.current ? scorePitch(cue.name, run.current) : 0)
     // the two cards the other side's coin buys, one at a time, as the coin goes (yours are heard as your hand deals them in: Hand)
-    if (event.kind === 'coin' && !event.undo && event.seat !== seat) for (const at of CARDS_IN) playSound('card', HOLD.coin * 0.8 + at)
+    if (event.kind === 'coin' && event.entry.action.type === 'spendCoin' && !event.undo && event.seat !== seat) for (const at of CARDS_IN) playSound('card', HOLD.coin * 0.8 + at)
   }, [event, seat])
 }

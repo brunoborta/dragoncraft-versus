@@ -1,5 +1,5 @@
 import { applyAction, createGame, forfeit as giveUp, legalActions, undoTarget } from '@dcv/engine'
-import type { Action, GameState, Seat } from '@dcv/engine'
+import type { Action, GameConfig, GameState, Seat } from '@dcv/engine'
 import { useCallback, useMemo, useState } from 'react'
 
 /**
@@ -36,8 +36,8 @@ export type LocalGame = {
  * The whole state layer. Because engine states are immutable, keeping the
  * history is all undo needs — no inverse operations, no snapshots to build.
  */
-export function useGame(seed: number, start?: () => GameState): LocalGame {
-  const [history, setHistory] = useState<GameState[]>(() => [start ? start() : createGame(seed)])
+export function useGame(seed: number, start?: () => GameState, config?: GameConfig): LocalGame {
+  const [history, setHistory] = useState<GameState[]>(() => [start ? start() : createGame(seed, config)])
   const [undos, setUndos] = useState(0)
 
   const state = history[history.length - 1]
@@ -65,9 +65,12 @@ export function useGame(seed: number, start?: () => GameState): LocalGame {
     })
   }, [])
 
-  const reset = useCallback((nextSeed: number) => {
-    setHistory([createGame(nextSeed)])
-  }, [])
+  const reset = useCallback(
+    (nextSeed: number) => {
+      setHistory([createGame(nextSeed, config)])
+    },
+    [config],
+  )
 
   const load = useCallback((state: GameState) => {
     setHistory([state])

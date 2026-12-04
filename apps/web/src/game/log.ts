@@ -1,6 +1,7 @@
 import type { LogEntry, Seat } from '@dcv/engine'
 import { tokenLabel } from '../components/TokenGlyph.js'
 import { describeAction } from './labels.js'
+import { FOUNTAIN } from './modes.js'
 
 /** One line with no mention of who did it — the turn heading carries that. */
 export function describeLogLine(entry: LogEntry): string {
@@ -8,6 +9,9 @@ export function describeLogLine(entry: LogEntry): string {
   if (entry.action.type === 'gameOver') return 'Game over'
   if (entry.action.type === 'forfeit') return 'Gave up'
   if (entry.action.type === 'timeOut') return 'Ran out of time'
+  if (entry.action.type === 'coinFlip') return entry.action.heads ? 'Heads: kept the coin' : 'Tails: lost the coin'
+  if (entry.action.type === 'playKept') return `Played the token kept: ${tokenLabel(entry.action.token)}`
+  if (entry.action.type === 'revealFountain') return `Turned up a new ${FOUNTAIN.card.toLowerCase()}`
   return describeAction(entry.action)
 }
 
@@ -34,7 +38,8 @@ export function groupLog(log: readonly LogEntry[], seat: Seat): LogTurn[] {
 
   log.forEach((entry, index) => {
     const current = turns[turns.length - 1]
-    if (current && log[index - 1]?.seat === entry.seat) {
+    // solo, the next turn is the same player's
+    if (current && log[index - 1]?.seat === entry.seat && log[index - 1].action.type !== 'endTurn') {
       current.lines.push(describeLogLine(entry))
       return
     }
@@ -55,12 +60,12 @@ export type LogRound = { number: number; turns: LogTurn[] }
  *
  * The round being played is the exception: it holds one turn until the reply.
  */
-export function groupRounds(log: readonly LogEntry[], seat: Seat): LogRound[] {
+export function groupRounds(log: readonly LogEntry[], seat: Seat, players = 2): LogRound[] {
   const turns = groupLog(log, seat)
   const rounds: LogRound[] = []
 
-  for (let index = 0; index < turns.length; index += 2) {
-    rounds.push({ number: rounds.length + 1, turns: turns.slice(index, index + 2) })
+  for (let index = 0; index < turns.length; index += players) {
+    rounds.push({ number: rounds.length + 1, turns: turns.slice(index, index + players) })
   }
 
   return rounds

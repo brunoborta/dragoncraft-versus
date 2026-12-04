@@ -1,7 +1,12 @@
 import { actionKey } from '@dcv/engine'
 import type { Action, PlayerView } from '@dcv/engine'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { describeAction, promptFor } from '../game/labels.js'
+import { FANCY_TEXT } from '../game/modes.js'
+import { LIGHTS_UP } from '../game/presentation.js'
+import type { PresentationEvent } from '../game/presentation.js'
+import { CrossIcon } from './icons.js'
 
 /**
  * Answered somewhere other than this panel: on the board (placing, moving,
@@ -24,6 +29,17 @@ const HANDLED_ELSEWHERE = new Set([
   'scoreCard',
   'endTurn',
   'spendCoin',
+  // the modes': the medallions and the fountain cards, the pickers over the tray, the board
+  'pickFancy',
+  'useFancy',
+  'drawCard',
+  'preciousPick',
+  'flairMove',
+  'taylorPick',
+  'claimFountain',
+  'moveFountain',
+  'fountainKeep',
+  'buyTurn',
 ])
 
 const WAITING_TEXT = {
@@ -101,6 +117,75 @@ export function Prompt({
             ))}
           </div>
         ) : null}
+      </div>
+    </section>
+  )
+}
+
+/**
+ * The coin tapped in a game with active fancies: what to spend it on. Only what
+ * it can buy right now is here; a tap on the coins again, or the cross, keeps it.
+ */
+export function SpendPrompt({
+  actions,
+  onAct,
+  onCancel,
+}: {
+  actions: readonly Action[]
+  onAct: (action: Action) => void
+  onCancel: () => void
+}) {
+  return (
+    <section className="prompt" aria-label="Current decision">
+      <div className="prompt-head spend-prompt">
+        <p className="prompt-text">Buy</p>
+        <div className="prompt-actions">
+          {actions.map((action) =>
+            action.type === 'spendCoin' || action.type === 'useFancy' ? (
+              <button key={actionKey(action)} type="button" className="btn-secondary" onClick={() => onAct(action)}>
+                {action.type === 'spendCoin' ? '2 cards' : FANCY_TEXT[action.fancy].name}
+              </button>
+            ) : null,
+          )}
+          <button type="button" className="btn-secondary spend-cancel" aria-label="Keep the coin" onClick={onCancel}>
+            <CrossIcon />
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** What a Starburst is doing, a line a step; the second of a pair once the card has been seen. */
+function starburstLines(event: PresentationEvent | null, mine: boolean): [string, string?] {
+  const draws = mine ? `${FANCY_TEXT.starburst.name} draws a card…` : 'Opponent draws a card…'
+  if (event?.kind === 'score') return [mine ? 'It scores!' : 'It scores at once!']
+  if (event?.kind !== 'reveal') return [mine ? draws : `Opponent uses ${FANCY_TEXT.starburst.name}…`]
+  switch (event.outcome) {
+    case 'scores':
+      return mine ? [draws, 'The board completes it: it scores!'] : [draws]
+    case 'again':
+      return ['…and draws another']
+    case 'kept':
+      return [draws, mine ? 'No match: it stays in your hand' : 'It stays in their hand']
+  }
+}
+
+/** The decision's panel while a Starburst plays: there is nothing to decide, and this is where the game speaks. */
+export function StarburstPrompt({ event, mine }: { event: PresentationEvent | null; mine: boolean }) {
+  const [first, then] = starburstLines(event, mine)
+  const [seen, setSeen] = useState<number | null>(null)
+  const seq = event?.seq ?? null
+  useEffect(() => {
+    const timer = setTimeout(() => setSeen(seq), mine ? LIGHTS_UP : LIGHTS_UP / 2)
+    return () => clearTimeout(timer)
+  }, [seq, mine])
+  return (
+    <section className="prompt" data-side={mine ? 'you' : 'opponent'} aria-label="Current decision">
+      <div className="prompt-head">
+        <p className="prompt-text prompt-waiting" aria-live="polite">
+          {then && seen === seq ? then : first}
+        </p>
       </div>
     </section>
   )

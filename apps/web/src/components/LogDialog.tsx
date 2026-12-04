@@ -9,7 +9,7 @@ import { CrossIcon } from './icons.js'
  */
 export function LogDialog({ view, onClose }: { view: PlayerView; onClose: () => void }) {
   // newest round first, but the two turns inside one read in the order played
-  const rounds = groupRounds(view.log, view.seat).reverse()
+  const rounds = groupRounds(view.log, view.seat, view.solo ? 1 : 2).reverse()
 
   return (
     <div className="modal-backdrop menu-backdrop" onClick={onClose}>

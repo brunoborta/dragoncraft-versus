@@ -1,6 +1,6 @@
 import { legalActions, seedFrom, toPlayerView } from '@dcv/engine'
 import type { LogEntry, RngState, Seat } from '@dcv/engine'
-import { createStrategy, type Difficulty } from '@dcv/ai'
+import { createStrategy, draftPick, type Difficulty } from '@dcv/ai'
 import { useEffect, useRef } from 'react'
 import type { LocalGame } from './useGame.js'
 
@@ -51,8 +51,11 @@ export function useOpponent({
     if (state.phase === 'ended' || state.current !== seat) return
 
     const timer = setTimeout(() => {
+      const actions = legalActions(state)
+      // its fancy is the game's seed's choice, not the level's: nothing has been drawn from it yet
+      if (actions[0]?.type === 'pickFancy') return perform(draftPick(actions, state.rng))
       const strategy = createStrategy(level)
-      const chosen = strategy.chooseAction(toPlayerView(state, seat), legalActions(state), rng.current)
+      const chosen = strategy.chooseAction(toPlayerView(state, seat), actions, rng.current)
       rng.current = chosen.rng
       perform(chosen.action)
     }, ANIMATIONS_OFF ? TEST_MS : PACE[pace][firstOfTurn(state.log, seat) ? 'first' : 'next'])

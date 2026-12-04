@@ -64,7 +64,10 @@ export function TopBar({
   detail = '',
   opponentName = 'Opponent',
   opponentAvatar,
+  plate,
 }: {
+  /** What stands where the opponent's plate does, when there is no opponent: solo's. */
+  plate?: React.ReactNode
   /** Their portrait, when it is not the opponent's own: Maple's. */
   opponentAvatar?: string
   /** Who sits at the top: "Professor Maple" in the tutorial and its warm-up. */
@@ -93,6 +96,7 @@ export function TopBar({
         {turnLine(view)}
       </p>
       <div className="top-row">
+        {plate ?? (
         <section className="plate" data-side="opponent" aria-label={opponentName}>
           <Avatar side="opponent" active={theirTurn} src={opponentAvatar} />
           <div className="plate-body">
@@ -117,6 +121,7 @@ export function TopBar({
             ) : null}
           </span>
         </section>
+        )}
         <div className="top-buttons">
           <button type="button" className="icon-button" data-coach="log" onClick={onOpenLog}>
             <LogIcon />
