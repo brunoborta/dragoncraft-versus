@@ -539,9 +539,12 @@ const ASSETS = {
     }
     // Tutorial and the settings, whole: shown 76px across, so 228 is 3x
     // and Back, the same octagon with an arrow, shown 52px across in the windows' corner;
-    // and the changelog's scroll, the same octagon, shown 52px across in the front door's corner
+    // and the changelog's scroll, the same octagon, shown 52px across in the front door's corner:
+    // painted on flat black, so cut out of it first (as Maple's poses, the grey rule off)
     for (const name of ['tutorial', 'settings', 'back', 'changelog']) {
-      const trimmed = await sharp(dir(name)).trim({ threshold: 1 }).png().toBuffer()
+      const meta = await sharp(dir(name)).metadata()
+      const source = meta.hasAlpha ? sharp(dir(name)) : fromRaw(cutOut(await raw(dir(name)), { tolerance: 34, minLight: 256 }))
+      const trimmed = await source.trim({ threshold: 1 }).png().toBuffer()
       await twice(sharp(trimmed).resize({ width: 228 }), `menu-${name}`)
     }
   },
