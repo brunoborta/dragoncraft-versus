@@ -538,8 +538,9 @@ const ASSETS = {
       await twice(sharp(cut).resize({ width: 720 }), file)
     }
     // Tutorial and the settings, whole: shown 76px across, so 228 is 3x
-    // and Back, the same octagon with an arrow, shown 52px across in the windows' corner
-    for (const name of ['tutorial', 'settings', 'back']) {
+    // and Back, the same octagon with an arrow, shown 52px across in the windows' corner;
+    // the changelog's scroll on the settings' octagon, its gear painted out (a stand-in until one is painted)
+    for (const name of ['tutorial', 'settings', 'back', 'changelog']) {
       const trimmed = await sharp(dir(name)).trim({ threshold: 1 }).png().toBuffer()
       await twice(sharp(trimmed).resize({ width: 228 }), `menu-${name}`)
     }

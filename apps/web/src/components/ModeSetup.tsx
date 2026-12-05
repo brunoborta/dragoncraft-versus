@@ -16,6 +16,8 @@ import { ANIMATIONS_OFF, useReducedMotion } from '../motion.js'
 import { Picture, frontArt } from './Picture.js'
 import type { Art } from './Picture.js'
 import { SettingsDialog } from './SettingsDialog.js'
+import { ChangelogDialog } from './ChangelogDialog.js'
+import { APP_VERSION } from '../game/changelog.js'
 import { CheckIcon, LockIcon } from './icons.js'
 import { playSound } from '../sound/audio.js'
 import { STEPS } from '../sound/samples.js'
@@ -65,6 +67,7 @@ export type Resume = 'create' | 'join'
 
 const TUTORIAL = frontArt('menu-tutorial')
 const SETTINGS = frontArt('menu-settings')
+const CHANGELOG = frontArt('menu-changelog')
 
 /** The longest the entrance waits for its pictures: on a slow line it then goes on without them. */
 export const ENTRANCE_WAIT_MS = 2000
@@ -398,6 +401,7 @@ export function ModeSetup({
   const [parts, setParts] = useState<Record<Part, boolean>>({ fancy: false, fountain: false })
   const variant = modeWith(parts)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [changelogOpen, setChangelogOpen] = useState(false)
   const loaded = useLoaded()
   const still = useReducedMotion()
   // Play burning, and the cards on their way out
@@ -656,12 +660,25 @@ export function ModeSetup({
           ))}
         </div>
       ) : null}
+      {/* the front door's corner: the changelog's scroll, the version under it; Play's windows put the settings there */}
+      {step === 'front' ? (
+        <div className="menu-changelog">
+          <button type="button" aria-label="What’s new" onClick={() => {
+            playSound('click')
+            setChangelogOpen(true)
+          }}>
+            <Picture art={CHANGELOG} />
+          </button>
+          <span className="menu-version">v{APP_VERSION}</span>
+        </div>
+      ) : null}
       {/* in Play's windows the settings go up to the top right corner, across from Back */}
       {step !== 'front' ? (
         <button type="button" className="menu-settings" aria-label="Settings" data-closing={closing || undefined} onClick={openSettings}>
           <Picture art={SETTINGS} />
         </button>
       ) : null}
+      {changelogOpen ? <ChangelogDialog onClose={() => setChangelogOpen(false)} /> : null}
       {settingsOpen ? (
         <SettingsDialog
           options={options}

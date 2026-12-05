@@ -1954,9 +1954,69 @@ body {
   from { opacity: 0; }
 }
 
+/* the front door's top right corner: the changelog's scroll, the version written under it */
+.menu-changelog {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: 8px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  animation: menu-rise 420ms cubic-bezier(0.2, 0.7, 0.3, 1) 1250ms both;
+}
+.menu-changelog button {
+  width: 52px;
+  aspect-ratio: 1;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform var(--t-tap) ease;
+}
+.menu-changelog button:active { transform: scale(0.95); }
+.menu-changelog img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.45)); }
+.menu-version {
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--brass-200);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+}
+
+/* the changelog, unrolled: parchment, dark ink, a version per block */
+.modal.changelog {
+  max-width: 460px;
+  color: var(--parchment-ink);
+  background-color: var(--parchment);
+  background-image: linear-gradient(180deg, rgb(255 250 235 / 0.4), rgb(120 80 30 / 0.15)), var(--art-parchment, none);
+  border-color: #b8913f;
+}
+.modal.changelog .modal-head h2,
+.modal.changelog .modal-head button { color: var(--parchment-ink); }
+.changelog-list { display: grid; gap: 18px; }
+.changelog-release + .changelog-release { border-top: 1px solid rgb(106 84 52 / 0.35); padding-top: 14px; }
+.changelog-version {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 19px;
+}
+.changelog-version time { font-family: var(--font-ui); font-size: 13px; font-weight: 400; color: var(--parchment-muted); }
+.changelog-section h4 {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--parchment-muted);
+}
+.changelog-section ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.changelog-section li { font-size: 15px; line-height: 1.35; }
+
 /* until its pictures are in, the entrance holds on its first frame: nothing drops in over nothing */
 .menu-scene[data-waiting] .menu-scene-frame,
-.menu-scene[data-waiting] :is(.menu-logo-art, .menu-logo-dust, .menu-actions > button, .play-plate, .play-claw, .play-shine) {
+.menu-scene[data-waiting] :is(.menu-logo-art, .menu-logo-dust, .menu-actions > button, .menu-changelog, .play-plate, .play-claw, .play-shine) {
   animation-play-state: paused;
 }
 
@@ -1964,7 +2024,7 @@ body {
 .menu-scene-backdrop { background: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-logo-art, .menu-scene-frame, .menu-actions > button, .menu-settings, .play-plate, .play-claw, .play-shine { animation: none; }
+  .menu-logo-art, .menu-scene-frame, .menu-actions > button, .menu-settings, .menu-changelog, .play-plate, .play-claw, .play-shine { animation: none; }
   .menu-logo-dust { animation: none; opacity: 0; }
   .menu-logo, .menu-actions, .menu-scene-frame::after { transition: none; }
   .choice-card, .choice-banner, .choice-note, .choice-floor, .menu-choice[data-closing] .choice-floor { animation: none; }

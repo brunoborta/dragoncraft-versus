@@ -204,6 +204,25 @@ describe('App', () => {
     expect((menu as HTMLElement & { inert: boolean }).inert).toBe(false)
   })
 
+  it('unrolls the changelog from the scroll in the front door’s corner, under which the version is written', () => {
+    render(<App seed={2} />)
+    expect(screen.getByText(`v${__APP_VERSION__}`)).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'What’s new' }))
+    const changelog = screen.getByRole('dialog', { name: 'What’s new' })
+    // newest first: this version, then on down to the first
+    const versions = within(changelog).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+    expect(versions[0]).toContain(`v${__APP_VERSION__}`)
+    expect(versions.at(-1)).toContain('v0.1.0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close what’s new' }))
+    expect(screen.queryByRole('dialog', { name: 'What’s new' })).toBeNull()
+
+    // Play's windows take the corner for the settings
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    expect(screen.queryByRole('button', { name: 'What’s new' })).toBeNull()
+  })
+
   it('shows the seed of the game being played', () => {
     startGame()
     expect(screen.getByText('Seed 2')).toBeDefined()
